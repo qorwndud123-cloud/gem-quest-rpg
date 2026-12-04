@@ -676,13 +676,32 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
   function saleQuote(s,item){
     const def=find(s.config.gear,item.defId),rules=s.config.rules;
     const condition=item.durability/item.maxDurability;
-    if(def.origin==='drop')return {unit:'XP',amount:Math.floor((rules.saleXp??4)*(1+def.rank)*(1+.2*item.plus)*condition)};
+    check(def.origin==='shop','모험 장비는 등급별로 정산해요.');
     // Purchases in older saves recorded the debit immediately before allocating the item ID.
     const receipt='log-'+(parseInt(item.id.slice(5),36)-1).toString(36);
     const old=s.ledger.find(row=>row.id===receipt&&row.reason.endsWith(' 구매'));
     const paid=item.paid??(old?Math.max(0,-old.diamonds):0);
     const rate=Math.min(1,(rules.saleRate??50)/100*(1+.2*item.plus));
     return {unit:'다이아',amount:Math.floor(paid*rate*condition),paid};
+  }
+  const defaultGoals=[10,7,5,2,1];
+  function saleTiers(s){
+    return defaultGoals.map((goal,i)=>({goal:s.config.rules.saleGoals?.[i]??goal,
+      pay:s.config.rules.salePays?.[i]??1,count:s.saleCounts?.[i]??0}));
+  }
+  function batchQuote(s,ids){
+    check(Array.isArray(ids)&&ids.length&&new Set(ids).size===ids.length,'서로 다른 장비를 선택하세요.');
+    const tiers=saleTiers(s).map(t=>({...t,added:0,earned:0,left:t.count})),items=new Map(s.inventory.map(v=>[v.id,v]));
+    const equipped=new Set(Object.values(s.equipped));let shop=0;
+    const lines=ids.map(id=>{
+      const item=items.get(id);check(item&&!equipped.has(id),'장비가 이미 판매되었거나 장착 중이에요.');
+      const g=find(s.config.gear,item.defId),price=g.origin==='shop'?saleQuote(s,item).amount:0;
+      if(g.origin==='shop')shop+=price;else tiers[g.rank].added++;
+      return {id,name:g.name,plus:item.plus,durability:item.durability,max:item.maxDurability,rank:g.rank,origin:g.origin,price};
+    });
+    let bonus=0;
+    for(const t of tiers)if(t.added){const n=t.count+t.added;t.left=n%t.goal;t.earned=Math.floor(n/t.goal)*t.pay;bonus+=t.earned;}
+    return {lines,tiers,shop,bonus,amount:shop+bonus};
   }
   function removeItem(s,item){
     const slot=find(s.config.gear,item.defId).slot;
@@ -776,6 +795,16 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       s.kills[m.id]=(s.kills[m.id]||0)+1;
       if(xpAward)post(s,0,xpAward,xpAward,m.name+(repeat?' 재처치':' 첫 처치'),now);
       const drops=[...new Set([m.drop,...(m.extraDrops||[])].filter(Boolean))];
+      if(repeat){
+        const week=weekKey(dateKey(now));
+        if(s.repeatLoot?.week!==week)s.repeatLoot={week,used:0};
+        // 70 units equal one diamond at default exchange rates, across all five grades.
+        for(let i=0;i<drops.length;){
+          const cost=70/defaultGoals[find(s.config.gear,drops[i]).rank];
+          if(s.repeatLoot.used+cost>490)drops.splice(i,1);
+          else{s.repeatLoot.used+=cost;i++;}
+        }
+      }
       for(const id of drops)addItem(s,id);
       drop=drops.map(id=>find(s.config.gear,id).name).join(' · ');
     }else{
@@ -825,11 +854,11 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
         const item=addItem(s,def.id);item.paid=def.price;result={item:item.id};break;
       }
       case 'sell':{
-        const item=find(s.inventory,a.id);
-        check(!Object.values(s.equipped).includes(item.id),'먼저 장비를 해제하세요.');
-        const q=saleQuote(s,item),def=find(c.gear,item.defId);
-        check(a.amount===q.amount&&a.unit===q.unit,'판매 가격이 바뀌었어요. 가격을 다시 확인하세요.');
-        removeItem(s,item);post(s,q.unit==='XP'?0:q.amount,0,q.unit==='XP'?q.amount:0,def.name+' 판매',now);
+        const q=batchQuote(s,a.ids);
+        check(JSON.stringify(q)===a.confirmation,'목록이나 가격이 바뀌었어요. 다시 선택해 주세요.');
+        const sold=new Set(a.ids);s.inventory=s.inventory.filter(item=>!sold.has(item.id));
+        s.saleCounts=q.tiers.map(t=>t.left);
+        post(s,q.amount,0,0,'장비 '+sold.size+'개 판매 · 상점 '+q.shop+' / 누적 '+q.bonus,now);
         result=q;break;
       }
       case 'speed':s.battleSpeed=s.battleSpeed===2?1:2;break;
@@ -949,10 +978,19 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
         m.drop=a.drop;break;
       }
       case 'saveRules':{
-        const ranges={saleRate:[0,100],saleXp:[0,99999],maxDurability:[1,99999],wear:[0,99999],chance:[0,100],kitPrice:[0,99999],kitRepair:[1,99999],
+        const ranges={saleRate:[0,100],maxDurability:[1,99999],wear:[0,99999],chance:[0,100],kitPrice:[0,99999],kitRepair:[1,99999],
           levelBase:[1,99999],levelStep:[0,99999],baseHp:[1,99999],baseAtk:[1,99999],baseDef:[0,99999],
           growthHp:[0,99999],growthAtk:[0,99999],growthDef:[0,99999]};
         for(const [k,bounds] of Object.entries(ranges))if(a[k]!==undefined)r[k]=integer(a[k],...bounds);
+        for(const k of ['saleGoals','salePays'])if(a[k]!==undefined){
+          check(Array.isArray(a[k])&&a[k].length===5,'등급별 수치를 확인하세요.');
+          r[k]=a[k].map(v=>integer(v,k==='saleGoals'?1:0,9999));
+        }
+        if(a.saleGoals||a.salePays){
+          const tiers=saleTiers(s);let award=0;
+          s.saleCounts=tiers.map(t=>{award+=Math.floor(t.count/t.goal)*t.pay;return t.count%t.goal;});
+          if(award)post(s,award,0,0,'판매 기준 변경 · 누적 보상',now);
+        }
         for(const k of ['upgradeCosts','upgradeGains'])if(a[k]!==undefined){
           check(Array.isArray(a[k])&&a[k].length===5,'강화 수치 다섯 개를 입력해 주세요.');
           r[k]=a[k].map(v=>integer(v,0,999999));
@@ -969,7 +1007,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     return {state:s,result};
   }
   const engine={create,act,copy,check,integer,dateKey,dayOf,weekKey,levelInfo,itemStats,stats,questState,
-    saleQuote,available,gateReason,nextMonster,rewardXp,resonance,intent,advised,turnLimit,screenTime,achievements,byId,adminActions};
+    saleTiers,batchQuote,saleQuote,available,gateReason,nextMonster,rewardXp,resonance,intent,advised,turnLimit,screenTime,achievements,byId,adminActions};
   globalThis.DQEngine=engine;if(typeof module!=='undefined'&&module.exports)module.exports=engine;
 })();
 
@@ -1006,6 +1044,10 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     assert(D.titles.some(x=>x.id===p.title)&&num(p.diamonds)&&num(p.totalXp)&&num(p.freeXp));
     for(const k of ['maxDurability','kitRepair','baseHp','baseAtk','levelBase'])assert(num(r[k],1,99999));
     for(const k of ['wear','kitPrice','levelStep','baseDef','growthHp','growthAtk','growthDef'])assert(num(r[k],0,99999));
+    for(const [values,min,max] of [[r.saleGoals,1,9999],[r.salePays,0,9999],[s.saleCounts,0,9999]])
+      assert(values===undefined||(Array.isArray(values)&&values.length===5&&values.every(n=>num(n,min,max))));
+    assert(E.saleTiers(s).every(t=>t.count<t.goal));
+    assert(s.repeatLoot===undefined||(obj(s.repeatLoot)&&date(s.repeatLoot.week)&&num(s.repeatLoot.used,0,490)));
     assert(num(r.saleRate??50,0,100)&&num(r.saleXp??4,0,99999)&&[1,2].includes(s.battleSpeed??1));
     assert(num(r.chance,0,100)&&['extra','replace'].includes(r.allowanceMode));
     for(const k of ['upgradeCosts','upgradeGains'])assert(Array.isArray(r[k])&&r[k].length===5&&r[k].every(v=>num(v,0,999999)));
@@ -1113,11 +1155,44 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     const run=()=>navigator.locks?.request?navigator.locks.request(key,fn):fn();
     const pending=queue.then(run,run);queue=pending.catch(()=>{});return pending;
   }
-  function commit(fn){
-    return exclusive(()=>{
-      const current=read(),out=fn(current);
-      localStorage.setItem(key,JSON.stringify(out.state));
-      return out;
+  let database;
+  function openDatabase(){
+    if(!database)database=new Promise((resolve,reject)=>{
+      const request=indexedDB.open('diamond-quest-transactions',1);
+      request.onupgradeneeded=()=>request.result.createObjectStore('saves');
+      request.onerror=()=>{database=null;reject(request.error);};
+      request.onsuccess=()=>resolve(request.result);
+    });
+    return database;
+  }
+  // Serialize inventory mutations across tabs, including browsers without Web Locks.
+  // localStorage remains the synchronous display mirror and the source for pre-update saves.
+  function commit(fn,replacing=false){
+    return exclusive(async()=>{
+      const db=await openDatabase();
+      return new Promise((resolve,reject)=>{
+        const tx=db.transaction('saves','readwrite'),store=tx.objectStore('saves'),get=store.get(key);
+        let out,raw,cause;
+        get.onsuccess=()=>{
+          try{
+            const current=replacing?null:get.result===undefined?read():JSON.parse(get.result);
+            out=fn(current);raw=JSON.stringify(out.state);store.put(raw,key);
+          }catch(error){cause=error;tx.abort();}
+        };
+        tx.onabort=()=>reject(cause||tx.error||new Error('저장을 완료하지 못했어요.'));
+        tx.oncomplete=()=>{try{localStorage.setItem(key,raw);resolve(out);}catch(error){reject(error);}};
+      });
+    });
+  }
+  async function sync(){
+    const db=await openDatabase();
+    return new Promise((resolve,reject)=>{
+      const request=db.transaction('saves').objectStore('saves').get(key);
+      request.onerror=()=>reject(request.error);
+      request.onsuccess=()=>{try{
+        if(request.result!==undefined&&localStorage.getItem(key)!==request.result)localStorage.setItem(key,request.result);
+        resolve(read());
+      }catch(error){reject(error);}};
     });
   }
   function encode(s){return JSON.stringify({format:'diamond-quest',version:1,mode,exportedAt:new Date().toISOString(),state:s},null,2);}
@@ -1129,7 +1204,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
   }
   function replace(state){
     validate(state);
-    return exclusive(()=>{localStorage.setItem(key,JSON.stringify(state));return state;});
+    return commit(()=>({state}),true).then(out=>out.state);
   }
   const hex=bytes=>Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');
   async function digest(pin,salt){
@@ -1148,7 +1223,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
   async function verifyPin(pin){
     const saved=JSON.parse(localStorage.getItem(pinKey)||'null');return !!saved && await digest(pin,saved.salt)===saved.hash;
   }
-  globalThis.DQStore={mode,key,read,commit,replace,encode,decode,validate,previousBackup,hasPin,setPin,verifyPin};
+  globalThis.DQStore={mode,key,read,sync,commit,replace,encode,decode,validate,previousBackup,hasPin,setPin,verifyPin};
 })();
 
 </script>
@@ -2561,12 +2636,20 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
   function filters(act,selected,extra=[]){return tabBar([['all','전체'],...D.slots.map(x=>[x.id,x.name]),...extra],act,selected);}
   function shop(){
     const tabs=tabBar([['buy','구매하기'],['sell','판매하기']],'shopMode',u.shopMode);
-    if(u.shopMode==='sell')return titleBlock('장비 판매','상점 장비는 다이아, 모험 장비는 사용 가능 XP로 교환해요.')+tabs+
-      (s.inventory.length?'<div class="catalog-grid">'+s.inventory.map(item=>{
-        const def=E.byId(s.config.gear,item.defId),q=E.saleQuote(s,item),equipped=Object.values(s.equipped).includes(item.id);
-        return '<article class="catalog-card item-card">'+A.item(def.slot,def.rank)+'<h3>'+esc(def.name)+' +'+item.plus+'</h3><p>내구도 '+item.durability+' / '+item.maxDurability+'</p>'+
-        info('판매 가격',fmt(q.amount)+' '+q.unit)+btn(equipped?'item':'salePreview',equipped?'장착 중 · 해제하기':'판매하기','btn soft',item.id)+'</article>';
-      }).join('')+'</div>':empty('bag','판매할 장비가 없어요','구매하거나 모험에서 얻은 장비가 여기에 표시돼요.'));
+    if(u.shopMode==='sell'){
+      const tiers=E.saleTiers(s),selected=s.inventory.filter(i=>u.saleIds.includes(i.id)&&!Object.values(s.equipped).includes(i.id));
+      const progress=tiers.map((t,i)=>'<div>'+info(D.ranks[i],t.count+' / '+t.goal+'개 · 다이아 '+t.pay+'개')+bar(t.count,t.goal,'experience')+'</div>').join('');
+      const cards=s.inventory.map(item=>{
+        const def=E.byId(s.config.gear,item.defId),equipped=Object.values(s.equipped).includes(item.id),chosen=u.saleIds.includes(item.id);
+        return '<article class="catalog-card item-card">'+rankBadge(def.rank)+A.item(def.slot,def.rank)+'<h3>'+esc(def.name)+' +'+item.plus+'</h3><p>내구도 '+item.durability+' / '+item.maxDurability+'</p>'+
+          info('판매 시',def.origin==='shop'?diamond(E.saleQuote(s,item).amount):D.ranks[def.rank]+' 판매 +1개')+
+          btn(equipped?'item':'selectSale',equipped?'장착 중 · 해제하기':chosen?'✓ 선택됨':'선택',chosen?'btn primary':'btn soft',item.id,false,equipped?'':'aria-pressed="'+chosen+'"')+'</article>';
+      }).join('');
+      return titleBlock('장비 판매','판매할 장비를 고르면 받을 다이아와 이월 수량을 확인할 수 있어요.')+tabs+
+        '<section class="panel content-panel"><h2>등급별 판매 진행률</h2>'+progress+'</section>'+
+        btn('salePreview',selected.length+'개 판매 확인','btn primary full','',!selected.length)+
+        (cards?'<div class="catalog-grid">'+cards+'</div>':empty('bag','판매할 장비가 없어요','구매하거나 모험에서 얻은 장비가 여기에 표시돼요.'));
+    }
     const defs=s.config.gear.filter(g=>g.origin==='shop'&&(u.shopSlot==='all'||g.slot===u.shopSlot));
     defs.sort((a,b)=>a.rank-b.rank||D.slots.findIndex(x=>x.id===a.slot)-D.slots.findIndex(x=>x.id===b.slot));
     const kit=['all','kit'].includes(u.shopSlot);
@@ -2639,10 +2722,10 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       <div class="form-grid">${numberField('diamonds','다이아 증감',0,-999999,999999)}${numberField('total','누적 XP 증감',0,-999999,999999)}${numberField('free','사용 가능 XP 증감',0,-999999,999999)}</div>${field('reason','조정 사유','부모님 지급',{attrs:'maxlength="60"'})}`,'조정 적용'));
   }
   function ruleForm(s){
-    const r=s.config.rules, names=[['saleRate','상점 장비 기본 판매율 (%)',0,100],['saleXp','모험 장비 기본 판매 XP',0],['maxDurability','신규 장비 기본 내구도',1],['wear','전투 1회당 내구도 감소',0],['chance','강화 성공 확률(%)',0,100],['kitPrice','정비 키트 가격(다이아)',0],['kitRepair','키트 1개의 회복량',1]];
+    const r=s.config.rules, names=[['saleRate','상점 장비 기본 판매율 (%)',0,100],['maxDurability','신규 장비 기본 내구도',1],['wear','전투 1회당 내구도 감소',0],['chance','강화 성공 확률(%)',0,100],['kitPrice','정비 키트 가격(다이아)',0],['kitRepair','키트 1개의 회복량',1]];
     const growth=[['levelBase','첫 레벨업 필요 XP',1],['levelStep','레벨별 추가 필요 XP',0],['baseHp','기본 체력',1],['baseAtk','기본 공격력',1],['baseDef','기본 방어력',0],['growthHp','레벨당 체력 증가',0],['growthAtk','레벨당 공격력 증가',0],['growthDef','레벨당 방어력 증가',0]];
     const list=items=>`<div class="form-grid">${items.map(([k,n,min,max])=>numberField(k,n,r[k]??({saleRate:50,saleXp:4})[k],min,max||99999)).join('')}</div>`;
-    return panel('강화 · 내구도 · 성장','sliders',form('rules',list(names)+`<h3>단계별 강화</h3><div class="upgrade-table"><b>단계</b><b>비용(XP)</b><b>주 능력치 증가량</b>${r.upgradeCosts.map((c,i)=>`<strong>+${i+1}</strong>${numberField('cost'+i,'+'+(i+1)+' 비용',c,0,999999)}${numberField('gain'+i,'+'+(i+1)+' 증가량',r.upgradeGains[i],0,999999)}`).join('')}</div><h3>레벨과 능력치</h3>${list(growth)}<h3>용돈 운영</h3>${select('allowanceMode','교환한 용돈 처리',[['extra','기존 용돈에 추가'],['replace','기존 용돈을 대체']],r.allowanceMode)}`,'운영 수치 저장'));
+    return panel('강화 · 내구도 · 성장','sliders',form('rules',list(names)+`<h3>모험 장비 누적 판매</h3><p class="hint">필요 수량을 줄이면 이미 모은 수량도 새 기준으로 정산해요. 반복 사냥의 주간 기준은 기본 교환율로 계산하므로 지급액을 높이면 실제 보상도 늘어요.</p>${E.saleTiers(s).map((t,i)=>'<h4>'+D.ranks[i]+'</h4><div class="form-grid">'+numberField('goal'+i,'필요 판매 수량',t.goal,1,9999)+numberField('pay'+i,'지급 다이아',t.pay,0,9999)+'</div>').join('')}<h3>단계별 강화</h3><div class="upgrade-table"><b>단계</b><b>비용(XP)</b><b>주 능력치 증가량</b>${r.upgradeCosts.map((c,i)=>`<strong>+${i+1}</strong>${numberField('cost'+i,'+'+(i+1)+' 비용',c,0,999999)}${numberField('gain'+i,'+'+(i+1)+' 증가량',r.upgradeGains[i],0,999999)}`).join('')}</div><h3>레벨과 능력치</h3>${list(growth)}<h3>용돈 운영</h3>${select('allowanceMode','교환한 용돈 처리',[['extra','기존 용돈에 추가'],['replace','기존 용돈을 대체']],r.allowanceMode)}`,'운영 수치 저장'));
   }
   function content(s,u){
     const group=u.adminContent;
@@ -2767,7 +2850,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     const prev=s.config.monsters[s.config.monsters.indexOf(enemy)-1];
     return [esc(enemy.name),`<div class="scout-art scene-${stage.id}">${A.monster(enemy.id)}<span>${enemy.boss?'BOSS · ':''}Lv. ${enemy.level}</span></div>
       ${V.statTiles(enemy)}${info('처치 보상',xp(E.rewardXp(s,enemy)))}${info('확정 드롭',[enemy.drop,...(enemy.extraDrops||[])].map(id=>esc(safeTitle(id,s))).join(' · '))}
-      <p class="hint">${esc(enemy.description||'')} ${enemy.move?'특기 · '+esc(enemy.move)+'. ':''}강공 예고에는 방어, 회복과 보호막 예고에는 돌파를 선택하세요. 내가 먼저 공격해요. 공격력에서 상대 방어력을 뺀 만큼 피해를 줘요(최소 1). 패배 시 다이아 1개를 잃고, 전투가 끝나면 체력이 회복돼요.</p>
+      <p class="hint">${esc(enemy.description||'')} ${enemy.move?'특기 · '+esc(enemy.move)+'. ':''}강공 예고에는 방어, 회복과 보호막 예고에는 돌파를 선택하세요. 첫 처치는 모든 장비를 줘요. 반복 처치 장비는 월요일부터 일주일간 기본 판매율 기준 다이아 7개 분량까지 얻어요. 내가 먼저 공격해요. 공격력에서 상대 방어력을 뺀 만큼 피해를 줘요(최소 1). 패배 시 다이아 1개를 잃고, 전투가 끝나면 체력이 회복돼요.</p>
       ${open?btn('startBattle',I('swords')+' 전투 시작','btn gold full',enemy.id):`<p class="notice">${I('lock')} ${esc(E.gateReason(s,enemy))}</p>`}`];
   }
   function battle(s,last){
@@ -2782,6 +2865,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
   }
   function battleResult(r){
     return [r.win?'전투 승리!':'전투 패배',`<div class="result-art ${r.win?'success-pop':'fail-pop'}">${A.monster(r.monster.id)}</div><p class="result-title">${esc(r.monster.name)} · ${r.round}턴</p>
+      ${r.win&&r.repeat&&!r.drop?'<p class="hint">이번 주 반복 사냥 장비 한도에 남은 수량으로는 이 장비를 받을 수 없어요.</p>':''}
       ${r.timeout?'<p class="notice">60턴 동안 결판이 나지 않았어요. 장비를 정비하고 다시 도전하세요.</p>':''}${r.win?info('경험치',xp(r.xpAward??r.monster.xp))+(r.drop?info('획득한 장비',esc(r.drop)):''):info('잃은 다이아',diamond(r.penalty))}
       ${r.unlock?`<p class="celebrate region-unlocked">${I('flag')} ${esc(r.unlock)}${r.unlock==='모든 스테이지 클리어'?'':' 해금!'}</p>`:''}
       ${r.lost.length?`<p class="notice warn">내구도 소진 · ${r.lost.map(esc).join(', ')} 소멸</p>`:''}
@@ -2806,8 +2890,9 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       case 'bestiary':return ['몬스터 도감',s.config.monsters.map(mon=>`<div class="dex-row"><span>${A.monster(mon.id)}</span><div><strong>${esc(mon.name)}</strong><small>Lv. ${mon.level} · ${esc(D.stages.find(st=>st.id===mon.stage).name)}</small></div>${badge((s.kills[mon.id]||0)+'회 처치',s.kills[mon.id]?'green':'neutral')}</div>`).join('')];
       case 'wallet':return ['다이아 지갑',`<div class="wallet-balance"><span>사용 가능한 다이아</span>${diamond(s.player.diamonds)}</div>${info('누적 획득',diamond(s.metrics.earned))}<h3 class="minor-title">재화 내역</h3>${DQAdmin.ledger(s)}`];
       case 'salePreview':{
-        const item=E.byId(s.inventory,m.id),def=E.byId(s.config.gear,item.defId),q=m.quote;
-        return ['장비를 판매할까요?',A.item(def.slot,def.rank)+info('장비',esc(def.name)+' +'+item.plus)+info('내구도',item.durability+' / '+item.maxDurability)+info('받을 재화',fmt(q.amount)+' '+q.unit)+btn('close','취소','btn soft')+btn('sell','판매 확정','btn primary',item.id)];
+        const q=m.quote;return ['선택한 장비를 판매할까요?',q.lines.map(v=>info(esc(v.name)+' +'+v.plus+' · 내구도 '+v.durability+'/'+v.max,v.origin==='shop'?diamond(v.price):D.ranks[v.rank]+' +1개')).join('')+
+          q.tiers.map((t,i)=>t.added?info(D.ranks[i]+' '+t.count+' + '+t.added+'개','다이아 +'+t.earned+' · 이월 '+t.left+'/'+t.goal):'').join('')+
+          info('총 지급',diamond(q.amount))+btn('close','취소','btn soft')+btn('sell','판매 확정','btn primary')];
       }
       case 'shopItem':case 'item':return itemDetail(s,m);
       case 'upgradeInfo':return upgradeInfo(s,m);
@@ -2937,7 +3022,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
   const app=document.querySelector('#app'),modalRoot=document.querySelector('#modal-root'),toast=document.querySelector('#toast');
   let state,loadError='',busy=false,admin=false,lastActivity=0,toastTimer,audio,lastModal='',focusOrigin=null;
   try{state=S.read();}catch(e){state=E.create(S.mode);loadError=e.message;}
-  const ui={tab:'home',modal:null,questGroup:'daily',shopMode:'buy',shopSlot:'all',invSlot:'all',invSort:'rank',rewardTab:'catalog',
+  const ui={tab:'home',modal:null,questGroup:'daily',saleIds:[],shopMode:'buy',shopSlot:'all',invSlot:'all',invSort:'rank',rewardTab:'catalog',
     stage:E.nextMonster(state).stage,adminTab:'approval',adminContent:'missions',ledgerKind:'all',recordDate:E.dateKey(),recordPeriod:'day'};
   const message=(text,error=false)=>{
     toast.textContent=text;toast.className='visible'+(error?' error':'');
@@ -3036,12 +3121,23 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
         await change(q?'questReview':'orderReview',{id,approve});render();sound(approve?'approve':'tap');
         message(approve?(q?'미션 보상을 지급했어요.':'다이아를 차감하고 교환권을 지급했어요.'):'신청을 되돌려 보냈어요.');return;
       }
+      case 'selectSale':{
+        ui.saleIds=ui.saleIds.includes(id)?ui.saleIds.filter(v=>v!==id):[...ui.saleIds,id];render();return;
+      }
       case 'salePreview':{
-        const item=E.byId(state.inventory,id);return open('salePreview',id,{quote:E.saleQuote(state,item)});
+        const ids=ui.saleIds.filter(id=>state.inventory.some(i=>i.id===id)&&!Object.values(state.equipped).includes(id));
+        const quote=E.batchQuote(state,ids);return open('salePreview','',{ids,quote});
       }
       case 'sell':{
-        const q=ui.modal.quote;const result=await change('sell',{id,amount:q.amount,unit:q.unit});close();
-        message(result.amount+' '+result.unit+' 받았어요.');return;
+        const {ids,quote}=ui.modal;const result=await change('sell',{ids,confirmation:JSON.stringify(quote)});
+        ui.saleIds=[];close();
+        if(result.bonus){
+          document.querySelector('.sale-flash')?.remove();
+          const el=document.createElement('div');el.className='level-flash sale-flash';el.setAttribute('role','status');
+          el.innerHTML=DQIcon('gem')+' 누적 판매 보상 <b>+'+result.bonus+' 다이아</b>';document.body.append(el);
+          setTimeout(()=>el.remove(),2400);sound('win');
+        }
+        message(ids.length+'개 판매 완료 · 다이아 +'+result.amount);return;
       }
       case 'speed':await change('speed');render();return;
       case 'buy':{
@@ -3090,6 +3186,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       case 'saveQuest':case 'saveReward':case 'saveGear':case 'saveMonster':await change(type,{...v,id});close();message('설정을 저장했어요.');return;
       case 'pickGear':case 'pickMonster':ensureAdmin();open(type==='pickGear'?'editGear':'editMonster',v.id);return;
       case 'rules':
+        v.saleGoals=Array.from({length:5},(_,i)=>v['goal'+i]);v.salePays=Array.from({length:5},(_,i)=>v['pay'+i]);
         v.upgradeCosts=Array.from({length:5},(_,i)=>v['cost'+i]);v.upgradeGains=Array.from({length:5},(_,i)=>v['gain'+i]);
         await change('saveRules',v);render();message('운영 수치를 저장했어요.');return;
       case 'filterRecords':ensureAdmin();E.check(/^\d{4}-\d{2}-\d{2}$/.test(v.day),'날짜를 선택해 주세요.');ui.recordDate=v.day;ui.recordPeriod=v.period;render();return;
@@ -3156,6 +3253,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
   setInterval(()=>{if(admin&&Date.now()-lastActivity>15*60*1000){admin=false;ui.modal=null;nav('home');message('부모님 관리를 잠갔어요.');}},30000);
   window.addEventListener('pageshow',e=>{if(e.persisted){admin=false;ui.tab='home';ui.modal=null;state=S.read();render();}});
   scheduleMidnight();render();
+  S.sync().then(fresh=>{if(!busy){state=fresh;loadError="";render();}}).catch(error=>message(error.message,true));
 })();
 
 </script>
