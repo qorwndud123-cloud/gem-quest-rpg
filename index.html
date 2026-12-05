@@ -669,6 +669,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
   function snapshot(s){
     const id=s.companions?.active||'',item=s.inventory.find(v=>v.id===s.equipped.sword);
     const grades=s.inventory.filter(v=>Object.values(s.equipped).includes(v.id)).map(v=>s.config.gear.find(g=>g.id===v.defId).rank);
+    if(id)grades.push(...bag(s).filter(v=>v.owner===id&&v.hp>0).map(v=>v.rank));
     return {grades,pet:id,petAtk:globalThis.DQPets.stats(s).atk,rank:s.config.gear.find(v=>v.id===item?.defId)?.rank||0,jointAt:0,magicAt:0,ally:'',turns:0,rules:rules(s)};
   }
   const spells=['fire','ice','bolt','wave'];
@@ -843,22 +844,30 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
   function pool(s,zone){return DQPets.rules(s).types.filter((t,i)=>t.stage===baseStages[i]?zones[zone][2].includes(t.id):Math.min(4,Math.floor((t.stage-1)/4))===zone).map(t=>t.id);}
   const roles={slime:'보물형',wolf:'공격형',fox:'마법형',tiger:'방어형',dragon:'공격형',phoenix:'회복형',diamond:'마법형'};
   const text={보물형:'승리 골드 +20%',공격형:'펫 공격 피해 +12%',방어형:'반격 피해 15% 감소',회복형:'3턴마다 최대 체력의 5% 회복',마법형:'펫 공격 3턴마다 원소 타격'};
-  const state=s=>s.expedition||{charms:2,wild:null},chance=(s,charm)=>{const w=state(s).wild,t=DQPets.rules(s).types.find(t=>t.id===w.id);return Math.min(95,Math.max(10,zones[w.zone][3]-t.rank*9+(charm?25:0)+w.tries*6));};
+  const state=s=>s.expedition||{charms:2,wild:null};
+  const gains=[25,35,50,75,100];
+  function bond(s,id){return Math.max(s.expedition?.bonds?.[id]||0,s.companions?.book?.[id]?.bond||0);}
   function handle(s,action,a,random){const ex=s.expedition??={charms:2,wild:null},p=s.companions??={active:'',book:{},food:[0,0,0,0,0]};
     const check=(v,m)=>{if(!v)throw Error(m);};
     if(action==='buyCharm'){check((s.gold||0)>=10,'길들이기 방울에는 10골드가 필요해요.');s.gold-=10;ex.charms++;return {};}
-    if(action==='explorePet'){const zone=Number(a.id);check(Number.isInteger(zone)&&zones[zone],'지역을 선택하세요.');
+    if(action==='explorePet'||action==='lurePet'){const zone=Number(a.id);check(Number.isInteger(zone)&&zones[zone],'지역을 선택하세요.');
       const candidates=pool(s,zone).filter(id=>p.book[id]?.bond!==100);
-      check(candidates.length,'이 지역의 펫을 모두 수집했어요.');ex.wild=random()<.85?{zone,id:candidates[Math.floor(random()*candidates.length)],tries:0}:null;
+      check(candidates.length,'이 지역의 펫을 모두 수집했어요.');if(action==='lurePet'){check(ex.charms>0,'방울이 없어요.');ex.charms--;}
+      ex.wild=(action==='lurePet'||random()<.85)?{zone,id:candidates[Math.floor(random()*candidates.length)],tries:0}:null;
       return {found:!!ex.wild};}
     const w=ex.wild;check(w&&w.id===a.id,'야생 펫을 먼저 찾아보세요.');
-    const charm=a.tool==='charm',i=Number(a.tool);
-    if(charm){check(ex.charms>0,'방울이 없어요.');ex.charms--;}else{check(Number.isInteger(i)&&i>=0&&i<5&&p.food[i]>0,'먹이를 확인하세요.');p.food[i]--;}
-    const success=random()*100<Math.min(99,chance(s,charm)+(charm?0:i*4));
-    if(success){const t=DQPets.rules(s).types.find(t=>t.id===w.id);const v=p.book[w.id]??={name:t.name,bond:0,level:1,xp:0,form:0};v.bond=100;ex.wild=null;}
-    else w.tries++;return {success};
+    const i=Number(a.tool),qty=a.qty??1,before=bond(s,w.id);
+    check(Number.isInteger(i)&&i>=0&&i<gains.length&&Number.isSafeInteger(qty)&&qty>0&&qty<=p.food[i]&&qty<=Math.ceil((100-before)/gains[i]),'먹이 수량을 확인하세요.');
+    check(a.before===before,'친밀도가 바뀌었어요. 다시 확인해 주세요.');
+    const after=Math.min(100,before+qty*gains[i]);
+    p.food[i]-=qty;
+    (ex.bonds??={})[w.id]=after;
+    if(after===100){const t=DQPets.rules(s).types.find(t=>t.id===w.id);
+      const pet=p.book[w.id]??={name:t.name,bond:0,level:1,xp:0,form:0};
+      pet.bond=100;delete ex.bonds[w.id];ex.wild=null;}
+    return {success:after===100,after};
   }
-  globalThis.DQExp={zones,pool,roles,text,state,chance,handle};if(typeof module!=='undefined')module.exports=globalThis.DQExp;
+  globalThis.DQExp={zones,pool,roles,text,state,bond,gains,handle};if(typeof module!=='undefined')module.exports=globalThis.DQExp;
 })();
 
 </script>
@@ -1089,7 +1098,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     if(s.battle)check(['petStrike','jointStrike','summon',...Special.spells,'attack','guard','break','fastBattle','mute','speed'].includes(action),'진행 중인 전투를 먼저 마쳐 주세요.');
     if(['buy','kitBuy','buyKit'].includes(action)){const key=action==='buy'?'gear/'+a.id:action==='kitBuy'?'petgear/'+a.slot+'/'+a.rank:'kit';check(Market.quote(s,key,now).limit>0,'보호 다이아를 제외한 잔액이 부족해요.');}
     switch(action){
-      case 'explorePet':case 'catchPet':case 'buyCharm':result=Exp.handle(s,action,a,env.random||Math.random);break;
+      case 'lurePet':case 'explorePet':case 'catchPet':case 'buyCharm':result=Exp.handle(s,action,a,env.random||Math.random);break;
       case 'marketRules':Market.configure(s,a);break;
       case 'marketOrder':result=Market.perform(s,a,post,addItem,now,env.random||Math.random);break;
       case 'kitRules':case 'specialRules':case 'kitBuy':case 'kitWear':case 'kitOff':case 'kitMend':case 'kitUp':case 'kitTrash':result=Special.gear(s,action,a,post,now,env.random||Math.random);break;
@@ -3155,13 +3164,13 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
   }
   function expedition(s){
     const e=DQExp.state(s),w=e.wild,pr=P.rules(s),p=P.stable(s);
-    const list=DQExp.zones.map(([name,scene,ids],i)=>'<article class="panel content-panel scene-'+scene+'">'+info(name,DQExp.pool(s,i).map(id=>esc(pr.types.find(t=>t.id===id).name)).join(' · '))+btn('explorePet','탐험하기','btn soft',String(i),DQExp.pool(s,i).every(id=>p.book[id]?.bond===100))+'</article>').join('');
+    const list=DQExp.zones.map(([name,scene,ids],i)=>'<article class="panel content-panel scene-'+scene+'">'+info(name,DQExp.pool(s,i).map(id=>esc(pr.types.find(t=>t.id===id).name)).join(' · '))+btn('explorePet','탐험하기','btn soft',String(i),DQExp.pool(s,i).every(id=>p.book[id]?.bond===100))+btn('lurePet','방울로 찾아가기','btn soft',String(i),!e.charms||DQExp.pool(s,i).every(id=>p.book[id]?.bond===100))+'</article>').join('');
     let wild='';
     if(w){const t=pr.types.find(t=>t.id===w.id);wild='<section class="panel content-panel">'+sprite(s,w.id)+info('야생 '+esc(t.name),DQData.petRanks[t.rank]+' · '+DQExp.roles[w.id])+
-      pr.foods.map((f,i)=>btn('catchPet',esc(f.name)+' '+p.food[i]+'개 · '+Math.min(99,DQExp.chance(s,false)+i*4)+'%','btn soft',w.id+'/'+i,!p.food[i])).join('')+
-      btn('catchPet','방울로 포획 · '+DQExp.chance(s,true)+'%','btn gold',w.id+'/charm',!e.charms)+'</section>';}
+      info('현재 친밀도',DQExp.bond(s,w.id)+'%')+pr.foods.map((f,i)=>btn('catchPet',esc(f.name)+' 주기 (보유 '+p.food[i]+'개) · 친밀도 +'+DQExp.gains[i]+'%','btn soft',w.id+'/'+i+'/'+DQExp.bond(s,w.id),!p.food[i])).join('')+
+      '</section>';}
     return ['펫 잡기 모험',info('모험 골드',fmt(s.gold||0)+' G')+info('길들이기 방울',e.charms+'개')+btn('buyCharm','방울 구매 · 10 G','btn soft','',(s.gold||0)<10)+
-      '<p class="hint">지역을 탐험해 야생 펫을 만나세요. 포획에 실패하면 다음 시도 확률이 올라가요. 다른 탐험을 시작하면 지금 만난 펫과 헤어져요.</p>'+wild+list+btn('petHub','내 펫 도감','btn primary full')];
+      '<p class="hint">지역을 탐험해 야생 펫을 만나세요. 과자를 주어 친밀도 100%를 채우면 동료가 돼요. 다른 지역에 다녀와도 친밀도는 유지돼요.</p>'+wild+list+btn('petHub','내 펫 도감','btn primary full')];
   }
   function hub(s){
     const r=P.rules(s),p=P.stable(s);
@@ -3662,8 +3671,8 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       case 'upgrade':{
         const result=await change(act,{id});sound(result.success?'win':'fail');open('upgradeResult','',{result});return;
       }
-      case 'explorePet':{const r=await change(act,{id});render();message(r.found?'야생 펫을 발견했어요!':'이번에는 발자국만 발견했어요.');return;}
-      case 'catchPet':{const [pet,tool]=id.split('/');const r=await change(act,{id:pet,tool});if(r.success){sound('win');open('petDetail',pet);message('포획 성공! 이름을 지어 주세요.');}else{render();message('펫이 조심스러워해요. 다시 시도할 수 있어요.');}return;}
+      case 'lurePet':case 'explorePet':{const r=await change(act,{id});render();message(r.found?'야생 펫을 발견했어요!':'이번에는 발자국만 발견했어요.');return;}
+      case 'catchPet':{const [pet,tool,before]=id.split('/');const r=await change(act,{id:pet,tool,before:Number(before)});if(r.success){sound('win');open('petDetail',pet);message('포획 성공! 이름을 지어 주세요.');}else{render();message('친밀도가 '+r.after+'%가 되었어요.');}return;}
       case 'buyCharm':await change(act);render();message('길들이기 방울을 받았어요.');return;
       case 'startBattle':await change(act,{id});sound('hit');open('battle');return;
       case 'petStrike':case 'jointStrike':case 'fire':case 'ice':case 'bolt':case 'wave':case 'summon':case 'guard':case 'break':case 'attack':case 'fastBattle':{
