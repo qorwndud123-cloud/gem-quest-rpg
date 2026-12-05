@@ -1013,6 +1013,8 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
   }
   const advised=kind=>kind==='heavy'?'guard':['heal','shield'].includes(kind)?'break':'attack';
   function fightTurn(b,action,variant){
+    const healing=b.special?.ally==='dragon'&&b.special.variant==='mender'&&b.special.turns>0;
+    check(healing?action==='healPulse':action!=='healPulse','회복 드래곤의 스킬 상태를 확인하세요.');
     const kind=intent(b),m=b.monster;
     let hit=Math.max(1,b.player.atk-m.def),counter=Math.max(1,m.atk-b.player.def),healed=0;
     if(action==='guard')hit=Math.max(1,Math.floor(hit*.5));
@@ -1020,6 +1022,11 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     if(kind==='shield'&&action!=='break')hit=Math.max(1,Math.floor(hit*.25));
     const parts=Special.damage(b,action,hit,kind,variant);hit=parts.heroHit+parts.petHit+parts.allyHit;
     const x=b.special,role=Exp.roles[x?.pet];let burn=0,frozen=false,recovery=0;
+    if(parts.ally==='dragon'&&parts.variant==='mender'){
+      recovery=Math.min(b.player.hp-b.heroHp,Math.max(1,Math.floor(b.player.hp*.10)));
+      b.heroHp+=recovery;b.round++;
+      return {...parts,kind:'hit',action:'healPulse',heroHit:0,petHit:0,allyHit:0,hit:0,counter:0,healed:0,recovery};
+    }
     if(x&&action==='fire'){x.burning=3;x.burnPower=Math.max(1,Math.floor(hit*.18));}
     if(x&&action==='ice')x.frozen=1;
     if(x?.burning){burn=Math.min(b.mobHp-hit,x.burnPower);x.burning--;hit+=burn;}
@@ -1095,7 +1102,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     const s=copy(original),p=s.player,c=s.config,r=c.rules;
     const oldLevel=levelInfo(s).level;
     let result={};
-    if(s.battle)check(['petStrike','jointStrike','summon',...Special.spells,'attack','guard','break','fastBattle','mute','speed'].includes(action),'진행 중인 전투를 먼저 마쳐 주세요.');
+    if(s.battle)check(['healPulse','petStrike','jointStrike','summon',...Special.spells,'attack','guard','break','fastBattle','mute','speed'].includes(action),'진행 중인 전투를 먼저 마쳐 주세요.');
     if(['buy','kitBuy','buyKit'].includes(action)){const key=action==='buy'?'gear/'+a.id:action==='kitBuy'?'petgear/'+a.slot+'/'+a.rank:'kit';check(Market.quote(s,key,now).limit>0,'보호 다이아를 제외한 잔액이 부족해요.');}
     switch(action){
       case 'lurePet':case 'explorePet':case 'catchPet':case 'buyCharm':result=Exp.handle(s,action,a,env.random||Math.random);break;
@@ -1169,13 +1176,13 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
           gearIds:Object.values(s.equipped).filter(Boolean),wear:r.wear};
         break;
       }
-      case 'petStrike':case 'jointStrike':case 'fire':case 'ice':case 'bolt':case 'wave':case 'summon':case 'attack':case 'guard':case 'break':case 'fastBattle':{
+      case 'healPulse':case 'petStrike':case 'jointStrike':case 'fire':case 'ice':case 'bolt':case 'wave':case 'summon':case 'attack':case 'guard':case 'break':case 'fastBattle':{
         const b=s.battle;check(b,'진행 중인 전투가 없어요.');
         if(!b.special)check(['attack','guard','break','fastBattle'].includes(action),'새 전투에서 사용할 수 있어요.');
         if(b.edition===2){
           do{
             result=fightTurn(b,action==='fastBattle'?advised(intent(b)):action,a.variant);
-            if(!b.mobHp||!b.heroHp||b.round>=turnLimit){result={...result,...finishBattle(s,b.mobHp===0,now)};break;}
+            if(!b.mobHp||!b.heroHp||(result.action!=='healPulse'&&b.round>=turnLimit)){result={...result,...finishBattle(s,b.mobHp===0,now)};break;}
           }while(action==='fastBattle');
           break;
         }
@@ -3363,12 +3370,13 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
   function battle(s,last){
     const b=s.battle,m=b.monster,stage=D.stages.find(st=>st.id===m.stage);
     const hp=(name,current,max)=>`<div><strong>${esc(name)}</strong><span>${fmt(current)} / ${fmt(max)}</span>${bar(current,max,'health')}</div>`;
+    const healing=b.special?.ally==='dragon'&&b.special.variant==='mender'&&b.special.turns>0;
     return ['턴제 전투',`<div class="battle-top">${badge('TURN '+(b.round+1),'level')}<span>${esc(stage.name)}</span>${btn('speed',(s.battleSpeed||1)+'배','btn soft')}${btn('mute',s.muted?'소리 꺼짐':'소리 켜짐','btn soft')}</div>
       <div class="arena scene-${stage.id}">${DQSpecialView.resident(b.special?.ally,b.special?.variant)}<div class="fighter hero-side ">${A.hero(heroProps())}${DQPetView.sprite(s,DQPets.stable(s).active)}</div><div class="fighter mob-side ">${A.monster(m.id)}</div></div>
       <div class="hp-grid">${hp(s.player.name,b.heroHp,b.player.hp)}${hp(m.name,b.mobHp,m.hp)}</div>
-      <p class="battle-log">${last?`내 공격 ${fmt(last.hit)} 피해 · 상대 반격 ${fmt(last.counter)} 피해`:'전투 준비 완료. 먼저 공격하세요!'}</p>
+      ${healing?info('회복 드래곤', '양쪽 모두 피해를 받지 않아요. 남은 회복 '+b.special.turns+'회')+btn('healPulse','회복 계속하기','btn primary full'):`<p class="battle-log">${last?.action==='healPulse'?'회복 완료 · 전투를 재개할 수 있어요.':last?`내 공격 ${fmt(last.hit)} 피해 · 상대 반격 ${fmt(last.counter)} 피해`:'전투 준비 완료. 먼저 공격하세요!'}</p>
       ${DQSpecialView.controls(b)}${DQSpecialView.log(last)}${b.edition===2?info('다음 행동 · '+(b.round+1)+'턴',({normal:'일반 공격',heavy:'강공 예고 · 방어 추천',rage:'격노 공격',heal:'회복 예고 · 돌파 추천',shield:'보호막 예고 · 돌파 추천'})[E.intent(b)]):''}
-      <div class="button-row">${b.edition===2?btn('guard','방어','btn soft')+btn('break','돌파','btn soft'):''}${btn('attack',I('sword')+' 공격하기','btn gold')}${btn('fastBattle',I('bolt')+' 끝까지 진행','btn soft')}</div>`];
+      <div class="button-row">${b.edition===2?btn('guard','방어','btn soft')+btn('break','돌파','btn soft'):''}${btn('attack',I('sword')+' 공격하기','btn gold')}${btn('fastBattle',I('bolt')+' 끝까지 진행','btn soft')}</div>`}`];
   }
   function battleResult(r){
     return [r.win?'전투 승리!':'전투 패배',`<div class="result-art ${r.win?'success-pop':'fail-pop'}">${A.monster(r.monster.id)}</div><p class="result-title">${esc(r.monster.name)} · ${r.round}턴</p>
@@ -3463,6 +3471,11 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
   async function play(arena,s,r,requested,sound){
     if(!arena)return;
     const b=s.battle,m=b.monster,hero=arena.querySelector('.hero-side'),foe=arena.querySelector('.mob-side');
+    if(r.action==='healPulse'){
+      const light=document.createElement('span');light.className='skill-fx status-fx';light.textContent='🐉 ✚ '+r.recovery;hero.append(light);
+      try{await light.animate([{opacity:.25},{opacity:1,offset:.35},{opacity:.8,transform:'translateY(-12px)'}],{duration:(matchMedia('(prefers-reduced-motion: reduce)').matches?80:600)/(s.battleSpeed||1)}).finished;}finally{light.remove();}
+      return;
+    }
     const support=DQSpecialView.support(arena,b,r,sound,s.battleSpeed||1);
     if(await DQSpecialView.animate(arena,b,r,sound,s.battleSpeed||1)){await support;return;}
     const item=s.inventory.find(it=>it.id===s.equipped.sword),gear=item&&s.config.gear.find(g=>g.id===item.defId);
@@ -3675,9 +3688,15 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       case 'catchPet':{const [pet,tool,before]=id.split('/');const r=await change(act,{id:pet,tool,before:Number(before)});if(r.success){sound('win');open('petDetail',pet);message('포획 성공! 이름을 지어 주세요.');}else{render();message('친밀도가 '+r.after+'%가 되었어요.');}return;}
       case 'buyCharm':await change(act);render();message('길들이기 방울을 받았어요.');return;
       case 'startBattle':await change(act,{id});sound('hit');open('battle');return;
-      case 'petStrike':case 'jointStrike':case 'fire':case 'ice':case 'bolt':case 'wave':case 'summon':case 'guard':case 'break':case 'attack':case 'fastBattle':{
-        const before=state,arena=document.querySelector('.arena'),result=await change(act,{variant:id||undefined});
-        await DQMotion.play(arena,before,result,act,sound);
+      case 'healPulse':case 'petStrike':case 'jointStrike':case 'fire':case 'ice':case 'bolt':case 'wave':case 'summon':case 'guard':case 'break':case 'attack':case 'fastBattle':{
+        let next=act,result;
+        do{
+          const before=state,arena=document.querySelector('.arena');
+          result=await change(next,{variant:id||undefined});
+          await DQMotion.play(arena,before,result,next,sound);
+          if(result.action!=='healPulse'||!state.battle?.special?.turns)break;
+          open('battle','',{last:result});next='healPulse';
+        }while(true);
         if(result.kind==='battleEnd'){sound(result.win?'win':'fail');open('battleResult','',{result});}
         else{open('battle','',{last:result});}return;
       }
