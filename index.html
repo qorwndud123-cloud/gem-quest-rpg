@@ -643,7 +643,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     '수호':['🛡️',5,'#83a5ff','플레이어와 펫에게 각각 최대 체력의 25% 보호막']
   };
   const element=i=>i?.slot===2?(i.element||globalThis.DQExp.claws[i.owner]?.[0]||'불꽃'):'';
-  const title=i=>globalThis.DQData.ranks[i.rank]+' 펫 '+(i.slot===2?element(i)+' ':'')+slots[i.slot];
+  const title=i=>i.slot===2?element(i)+' 발톱':globalThis.DQData.ranks[i.rank]+' 펫 '+slots[i.slot];
   function validate(s){
     const ids=new Set(),worn=new Set();valid(Array.isArray(bag(s)));checkRules(rules(s));
     if(s.config.kitModels)valid(s.config.kitModels.length===25&&s.config.kitModels.every(m=>m===null||Object.entries(limits).every(([k,max])=>int(m[k],max))));
@@ -659,7 +659,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     for(const i of bag(s))if(id&&i.owner===id){const v=itemStats(s,i);for(const k of Object.keys(sum))sum[k]+=v[k];}
     return sum;
   }
-  function add(s,slot,rank,origin='drop'){const max=s.config.kitLife??s.config.rules.maxDurability;const i={id:'petkit-'+(++s.sequence).toString(36),slot,rank,plus:0,hp:max,max,origin,owner:''};(s.petKit??=[]).push(i);return i;}
+  function add(s,slot,rank,origin='drop',claw='불꽃'){const max=s.config.kitLife??s.config.rules.maxDurability;const i={id:'petkit-'+(++s.sequence).toString(36),slot,rank,plus:0,hp:max,max,origin,owner:''};if(slot===2){valid(Object.hasOwn(elements,claw));i.element=claw;i.rank=0;}(s.petKit??=[]).push(i);return i;}
   function gear(s,action,a,post,now,random){
     if(action==='kitRules'){
       const slot=Number(a.slot),rank=Number(a.rank);valid(int(slot,4)&&int(rank,4));
@@ -668,9 +668,9 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       s.config.kitModels=models;s.config.kitLife=Number(a.life);s.config.kitCosts=Array.from({length:5},(_,i)=>Number(a['cost'+i]));validate(s);return {};
     }
     if(action==='specialRules'){const r={};for(const k of Object.keys(defaults)){valid(String(a[k]??'').trim()!=='');r[k]=Number(a[k]);}checkRules(r);s.config.specialRules=r;return {};}
-    if(action==='kitBuy'){const slot=Number(a.slot),rank=Number(a.rank);valid(int(slot,4)&&int(rank,4));post(s,-model(s,slot,rank).price,0,0,'펫 '+slots[slot]+' 구매',now);add(s,slot,rank,'shop');return {};}
+    if(action==='kitBuy'){const slot=Number(a.slot),rank=Number(a.rank);valid(int(slot,4)&&int(rank,4));post(s,-model(s,slot,slot===2?0:rank).price,0,0,'펫 '+slots[slot]+' 구매',now);add(s,slot,rank,'shop',a.element);return {};}
     const i=bag(s).find(v=>v.id===a.id);valid(i,'이미 사라진 장비예요.');
-    if(action==='setClaw'){valid(i.slot===2&&Object.hasOwn(elements,a.element),'발톱 속성을 선택하세요.');i.element=a.element;}
+
     if(action==='kitWear'){valid(s.companions?.book[a.pet]?.bond===100,'길들인 펫을 선택하세요.');valid(!i.owner,'먼저 착용 해제하세요.');for(const v of bag(s))if(v.owner===a.pet&&v.slot===i.slot){if(v.slot===2)v.element=element(v);v.owner='';}if(i.slot===2&&!i.element)i.element=element(i);i.owner=a.pet;}
     if(action==='kitMend'){valid(s.kits>0&&i.hp<(i.max??100),'정비 키트와 내구도를 확인하세요.');s.kits--;i.hp=Math.min(i.max??100,i.hp+s.config.rules.kitRepair);}
     if(action==='kitOff'){if(i.slot===2)i.element=element(i);i.owner='';}
@@ -681,7 +681,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
   function snapshot(s){
     const id=s.companions?.active||'',item=s.inventory.find(v=>v.id===s.equipped.sword);
     const grades=s.inventory.filter(v=>Object.values(s.equipped).includes(v.id)).map(v=>s.config.gear.find(g=>g.id===v.defId).rank);
-    if(id)grades.push(...bag(s).filter(v=>v.owner===id&&v.hp>0).map(v=>v.rank));
+    if(id)grades.push(...bag(s).filter(v=>v.owner===id&&v.slot!==2&&v.hp>0).map(v=>v.rank));
     const claw=element(id&&bag(s).find(i=>i.owner===id&&i.slot===2));
     const petMax=id?30+3*s.companions.book[id].level+bonus(s,id).hp:0;
     return {claw,petMax,petHp:petMax,grades,pet:id,petAtk:globalThis.DQPets.stats(s).atk,rank:s.config.gear.find(v=>v.id===item?.defId)?.rank||0,jointAt:0,magicAt:0,ally:'',turns:0,rules:rules(s)};
@@ -801,7 +801,8 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     const [type,id,extra]=key.split('/'),i=Number(id),r=rules(s);let price=0,unit='다이아',limit=999,name,feedXP=0;
     if(type==='gear'){const g=s.config.gear.find(g=>g.id===id&&g.origin==='shop');ok(g);price=g.price;name=g.name;}
     else if(type==='kit'){price=s.config.rules.kitPrice;name='정비 키트';}
-    else if(type==='petgear'){const rank=Number(extra);ok(int(i,0,4)&&int(rank,0,4));price=DQSpecial.model(s,i,rank).price;name=DQSpecial.title({slot:i,rank});}
+    else if(type==='claw'){ok(Object.hasOwn(DQSpecial.elements,id));price=DQSpecial.model(s,2,0).price;name=id+' 발톱';}
+    else if(type==='petgear'){const rank=Number(extra);ok(int(i,0,4)&&i!==2&&int(rank,0,4));price=DQSpecial.model(s,i,rank).price;name=DQSpecial.title({slot:i,rank});}
     else if(type==='food'||type==='feed'){const ix=type==='food'?i:Number(extra),f=DQPets.rules(s).foods[ix];ok(f);name=f.name;
       if(type==='food'){price=f.price;unit='XP';limit=Math.min(limit,1e9-DQPets.stable(s).food[ix]);}
       else{unit='사용';const v=DQPets.stable(s).book[id];ok(v);const pr=DQPets.rules(s);let remaining=-v.xp;for(let l=v.level;l<50;l++)remaining+=DQPets.need(pr,l);
@@ -827,7 +828,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
           if(k===0){dia+=t.dia;inc('다이아',t.dia,0,'💎');}
           else if(k===1){xp+=t.xp;inc('경험치',t.xp,0,'✦');}
           else if(k===2){const rank=roll(grades[i],rng),pool=s.config.gear.filter(g=>g.rank===rank),g=pool[Math.floor(rng()*pool.length)];addItem(s,g.id);inc(g.name,1,rank,'⚔',g.slot);}
-          else if(k===3){const rank=roll(grades[i],rng),slot=Math.floor(rng()*5),v=DQSpecial.add(s,slot,rank);inc(DQSpecial.title(v),1,rank,'🐾');}
+          else if(k===3){const rank=roll(grades[i],rng),slot=Math.floor(rng()*5),v=slot===2?DQSpecial.add(s,2,0,'drop',Object.keys(DQSpecial.elements)[Math.floor(rng()*6)]):DQSpecial.add(s,slot,rank);inc(DQSpecial.title(v),1,v.rank,slot===2?DQSpecial.elements[v.element][0]:'🐾');}
           else{const ix=Math.floor(rng()*5);(s.companions??={book:{},food:[0,0,0,0,0],active:''}).food[ix]++;inc(DQPets.rules(s).foods[ix].name,1,0,'🍪');}
         }}
       s.boxLots=s.boxLots.filter(l=>l.n);if(dia||xp)post(s,dia,xp,xp,'보물상자 '+n+'개 개봉',now);
@@ -835,6 +836,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     }
     post(s,q.unit==='다이아'?-q.price*n:0,0,q.unit==='XP'?-q.price*n:0,q.name+' ×'+n+' 구매',now);
     if(type==='gear')for(let j=0;j<n;j++)addItem(s,id);
+    if(type==='claw')for(let j=0;j<n;j++)DQSpecial.add(s,2,0,'shop',id);
     if(type==='petgear')for(let j=0;j<n;j++)DQSpecial.add(s,i,rank,'shop');
     if(type==='kit')s.kits+=n;
     if(type==='food')(s.companions??={book:{},food:[0,0,0,0,0],active:''}).food[i]+=n;
@@ -1151,7 +1153,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     const oldLevel=levelInfo(s).level;
     let result={};
     if(s.battle)check(['petMagic','healPulse','petStrike','jointStrike','summon',...Special.spells,'attack','guard','break','fastBattle','mute','speed'].includes(action),'진행 중인 전투를 먼저 마쳐 주세요.');
-    if(['buy','kitBuy','buyKit'].includes(action)){const key=action==='buy'?'gear/'+a.id:action==='kitBuy'?'petgear/'+a.slot+'/'+a.rank:'kit';check(Market.quote(s,key,now).limit>0,'보호 다이아를 제외한 잔액이 부족해요.');}
+    if(['buy','kitBuy','buyKit'].includes(action)){const key=action==='buy'?'gear/'+a.id:action==='kitBuy'?(Number(a.slot)===2?'claw/'+(a.element||'불꽃'):'petgear/'+a.slot+'/'+a.rank):'kit';check(Market.quote(s,key,now).limit>0,'보호 다이아를 제외한 잔액이 부족해요.');}
     switch(action){
       case 'dailyHit':{
         const boss=s.dailyTitan??={hp:10000,last:''};
@@ -1163,7 +1165,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       case 'tryCapture':case 'lurePet':case 'explorePet':case 'catchPet':case 'buyCharm':result=Exp.handle(s,action,a,env.random||Math.random);break;
       case 'marketRules':Market.configure(s,a);break;
       case 'marketOrder':result=Market.perform(s,a,post,addItem,now,env.random||Math.random);break;
-      case 'kitRules':case 'specialRules':case 'kitBuy':case 'setClaw':case 'kitWear':case 'kitOff':case 'kitMend':case 'kitUp':case 'kitTrash':result=Special.gear(s,action,a,post,now,env.random||Math.random);break;
+      case 'kitRules':case 'specialRules':case 'kitBuy':case 'kitWear':case 'kitOff':case 'kitMend':case 'kitUp':case 'kitTrash':result=Special.gear(s,action,a,post,now,env.random||Math.random);break;
       case 'petRules':case 'petBuy':case 'petFeed':case 'petEquip':case 'petName':result=Pets.handle(s,action,a,post,now);break;
       case 'mute':s.muted=!s.muted;break;
       case 'customize':{
@@ -3047,7 +3049,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
      (inventory?btn('marketPick','개봉 수량 선택','btn soft','open/'+i,!r.enabled):
        btn('marketPick',t.price+' 다이아 · 구매','btn primary','box/'+i,!r.enabled)+
        '<details><summary>획득 가능한 보상과 확률</summary>'+M.kinds.map((k,j)=>info(k+(j===0?' '+t.dia+'개':j===1?' '+t.xp+' XP':''),t.weights[j]+'%')).join('')+
-       info('장비가 나왔을 때 등급 확률',DQData.ranks.map((n,j)=>n+' '+M.grades[i][j]+'%').join(' · '))+
+       info('발톱을 제외한 장비의 등급 확률',DQData.ranks.map((n,j)=>n+' '+M.grades[i][j]+'%').join(' · '))+
        '<p class="hint">같은 등급의 캐릭터 장비, 펫 장비 다섯 부위, 먹이 다섯 종류는 각각 균등하게 선택돼요. 상자마다 한 가지 보상을 받아요.</p></details>')+'</article>';}).join('')+
      (inventory&&!s.boxLots?.length?'<p class="hint">구매한 상자가 이곳에 보관돼요.</p>':'')+'</section>';
  }
@@ -3079,7 +3081,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
   const art=i=>{
     if(i.slot!==3&&i.slot!==2)return DQArt.item(['armor','helm','','','boots'][i.slot],i.rank);
     const path=i.slot===3?'<path d="M12 8q1 22 20 28Q51 30 52 8" fill="none" stroke="currentColor" stroke-width="4"/><path d="m32 32 11 10-11 15-11-15z" fill="currentColor"/>':'<path d="M9 48Q24 36 27 13q5 28-18 35zm13 3q15-18 19-39 5 25-19 39zm16 0q15-17 18-34 1 24-18 34z" fill="currentColor"/>';
-    return '<svg aria-hidden="true" width="64" height="60" viewBox="0 0 64 64" style="max-width:100%;color:'+['#b69e7b','#a0cba5','#73c7ed','#c69aff','#ffcf65'][i.rank]+'">'+path+'</svg>';
+    return '<svg aria-hidden="true" width="64" height="60" viewBox="0 0 64 64" style="max-width:100%;color:'+(i.slot===2?K.elements[K.element(i)][2]:['#b69e7b','#a0cba5','#73c7ed','#c69aff','#ffcf65'][i.rank])+'">'+path+'</svg>';
   };
   function loadout(s,id){
     const v=DQPets.stats(s,id),g=K.bonus(s,id);
@@ -3090,7 +3092,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     const pets=Object.entries(s.companions?.book||{}).filter(([,v])=>v.bond===100),target=pets.find(([id])=>id===pet)?.[0]||pets[0]?.[0]||'';
     const picker=pets.map(([id,v])=>btn('armory',esc(v.name),id===target?'btn primary':'btn soft',id)).join('');
     const gear=K.bag(s).map(i=>'<article class="panel content-panel">'+info(K.marks[i.slot]+' '+K.title(i)+' +'+i.plus,i.owner?esc(s.companions.book[i.owner].name)+' 착용':'보관 중')+
-      (i.slot===2?'<details><summary>'+K.element(i)+' 발톱 · 속성 선택</summary>'+Object.entries(K.elements).map(([name,[icon,,color,desc]])=>btn('setClaw',icon+' '+name+' · '+desc,'btn soft',i.id+'/'+name,K.element(i)===name)).join('')+'</details>':'')+
+      (i.slot===2?info('발톱 효과',K.elements[K.element(i)][3]):'')+
       info('내구도',i.hp+' / '+(i.max??100))+info('능력치',statline(K.itemStats(s,i)))+
       btn(i.owner?'kitOff':'kitWear',i.owner?'해제':'착용','btn soft',i.id,!i.owner&&!target)+btn('kitUp','강화 · '+K.cost(s,i)+' XP','btn soft',i.id,i.plus===5||s.player.freeXp<K.cost(s,i))+btn('kitMend','정비 키트 사용','btn soft',i.id,!s.kits||i.hp===(i.max??100))+btn('kitTrashAsk','버리기','btn soft',i.id,!!i.owner)+'</article>').join('');
     return ['펫 장비 관리',picker+(target?loadout(s,target):'')+btn('openKitShop','펫 장비 상점으로','btn primary full',target)+'<p class="hint">강화 성공률 '+s.config.rules.chance+'%. 실패 시 XP를 소모하며 보물상자에서 얻은 새 장비는 소멸해요.</p><h3>보유 장비 '+K.bag(s).length+'개</h3>'+gear];
@@ -3100,13 +3102,13 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     const slot=Number(u.kitSlot),equipped=target&&K.bag(s).find(i=>i.owner===target&&i.slot===slot),old=equipped?K.itemStats(s,equipped):{atk:0,def:0,hp:0};
     return '<h2>펫 장비 상점</h2>'+pets.map(([id,v])=>btn('kitPet',esc(v.name),id===target?'btn primary':'btn soft',id)).join('')+
       V.tabBar(K.slots.map((n,i)=>[String(i),n]),'kitSlot',String(slot))+info('비교할 착용 장비',equipped?K.title(equipped)+' +'+equipped.plus:'빈 슬롯')+
-      '<div class="catalog-grid">'+DQData.ranks.map((_,rank)=>{const i={slot,rank,plus:0},v=K.itemStats(s,i),cost=K.model(s,slot,rank).price;
-        return '<article class="catalog-card">'+V.rankBadge(rank)+'<div class="item-illustration">'+art(i)+'</div><h3>'+K.title(i)+'</h3><p>'+statline(v)+'</p><p class="hint">교체 시 '+Object.keys(labels).map(k=>labels[k]+' '+V.sign(v[k]-old[k])).join(' · ')+'</p>'+btn('buyPetGear',V.diamond(cost)+' 구매','btn primary',slot+'/'+rank,s.player.diamonds<cost)+'</article>';}).join('')+'</div>'+btn('armory','펫 장비 관리','btn soft',target);
+      '<div class="catalog-grid">'+(slot===2?Object.keys(K.elements):DQData.ranks).map((name,index)=>{const rank=slot===2?0:index,i={slot,rank,plus:0,element:slot===2?name:undefined},v=K.itemStats(s,i),cost=K.model(s,slot,rank).price;
+        return '<article class="catalog-card">'+(slot===2?K.elements[name][0]:V.rankBadge(rank))+'<div class="item-illustration">'+art(i)+'</div><h3>'+K.title(i)+'</h3><p>'+statline(v)+(slot===2?' · '+K.elements[name][3]:'')+'</p><p class="hint">교체 시 '+Object.keys(labels).map(k=>labels[k]+' '+V.sign(v[k]-old[k])).join(' · ')+'</p>'+btn(slot===2?'marketPick':'buyPetGear',V.diamond(cost)+' 구매','btn primary',slot===2?'claw/'+name:slot+'/'+rank,s.player.diamonds<cost)+'</article>';}).join('')+'</div>'+btn('armory','펫 장비 관리','btn soft',target);
   }
   function foodShop(s){return '<h2>펫 먹이 상점</h2><div class="catalog-grid">'+DQPets.rules(s).foods.map((f,i)=>'<article class="catalog-card"><h3>'+esc(f.name)+'</h3>'+info('펫 성장 XP',f.xp)+info('보유',DQPets.stable(s).food[i]+'개')+btn('petBuy',f.price+' XP 구매','btn primary',String(i),s.player.freeXp<f.price)+'</article>').join('')+'</div>';}
   function editor(s,id){
     const [slot,rank]=id.split('/').map(Number),m=K.model(s,slot,rank);
-    return [K.title({slot,rank})+' 설정','<form data-form="kitRules" data-id="'+id+'">'+Object.entries({price:'가격 (다이아)',...labels}).map(([k,n])=>numberField(k,n,m[k],0,k==='price'?99999:k==='hp'?9999:999)).join('')+
+    return [(slot===2?'발톱 공통':K.title({slot,rank}))+' 설정','<form data-form="kitRules" data-id="'+id+'">'+Object.entries({price:'가격 (다이아)',...labels}).map(([k,n])=>numberField(k,n,m[k],0,k==='price'?99999:k==='hp'?9999:999)).join('')+
       numberField('life','모든 신규 펫 장비 내구도',s.config.kitLife??s.config.rules.maxDurability,1,99999)+(s.config.kitCosts||s.config.rules.upgradeCosts).map((v,i)=>numberField('cost'+i,'모든 펫 장비 +'+(i+1)+' 강화 XP',v,0,999999)).join('')+'<button class="btn primary">저장</button></form>'];
   }
   function controls(b){
@@ -3126,7 +3128,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     if(!r||r.heroHit===undefined)return '';
     return '<p class="battle-log">'+(r.claw?r.claw+' 발톱 · ':'')+(r.petRecovery?'펫 회복 +'+r.petRecovery+' · ':'')+(r.petBlocked?'펫 보호막 흡수 '+r.petBlocked+' · ':'')+(r.petDamage?'펫 피격 '+r.petDamage+' · ':'')+(r.poison?'독 피해 '+r.poison+' · ':'')+(r.absorbed?'보호막 흡수 '+r.absorbed+' · ':'')+'캐릭터 '+r.heroHit+' · 펫 '+r.petHit+(r.ally?' · '+names[r.ally]+' '+r.allyHit:'')+' 피해'+(r.burn?' · 화상 '+r.burn:'')+(r.frozen?' · 빙결로 적 행동 차단':'')+(r.recovery?' · 체력 +'+r.recovery:'')+'</p>';
   }
-  function settings(s){const r=K.rules(s);return '<form data-form="specialRules" class="panel content-panel"><h3>펫 장비와 특수 능력</h3>'+Object.entries(K.options).map(([k,label])=>numberField(k,label,r[k],k.endsWith('Duration')?1:0,['joint','magic','hero','dragon'].includes(k)?30:k.endsWith('Duration')?30:k==='gearPower'?10:300)).join('')+'<button class="btn primary">특수 능력 설정 저장</button></form><details class="panel content-panel"><summary>부위·등급별 가격과 능력치</summary>'+K.slots.map((n,i)=>'<h4>'+n+'</h4>'+DQData.ranks.map((name,j)=>btn('kitEditor',name,'btn soft',i+'/'+j)).join('')).join('')+'</details>';}
+  function settings(s){const r=K.rules(s);return '<form data-form="specialRules" class="panel content-panel"><h3>펫 장비와 특수 능력</h3>'+Object.entries(K.options).map(([k,label])=>numberField(k,label,r[k],k.endsWith('Duration')?1:0,['joint','magic','hero','dragon'].includes(k)?30:k.endsWith('Duration')?30:k==='gearPower'?10:300)).join('')+'<button class="btn primary">특수 능력 설정 저장</button></form><details class="panel content-panel"><summary>부위·등급별 가격과 능력치</summary>'+K.slots.map((n,i)=>'<h4>'+n+'</h4>'+(i===2?['발톱 공통']:DQData.ranks).map((name,j)=>btn('kitEditor',name,'btn soft',i+'/'+j)).join('')).join('')+'</details>';}
   function resident(ally,variant){
     if(!ally)return '';
     return '<div class="ally-resident" data-ally="'+ally+'">'+(ally==='dragon'?DQArt.monster('dragon'):DQArt.hero({look:variant==='mage'?'silver':variant==='archer'?'midnight':'chestnut',cape:variant==='mage'?'red':'blue'}))+'<small>'+({knight:'⚔ 기사',archer:'🏹 궁수',mage:'✦ 마법사',wyrm:'🔥 공격룡',mender:'✚ 회복룡'}[variant]||(ally==='dragon'?'드래곤':'영웅'))+'</small></div>';
@@ -3749,7 +3751,6 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       case 'kitEditor':ensureAdmin();return open(act,id);
       case 'kitTrashAsk':{const i=DQSpecial.bag(state).find(v=>v.id===id);open(act,id,{signature:JSON.stringify(i),pet:ui.modal.id});return;}
       case 'kitTrash':{const {signature,pet}=ui.modal;await change(act,{id,signature});open('armory',pet);return;}
-      case 'setClaw':{const [item,element]=id.split('/');await change(act,{id:item,element});render();return;}
       case 'kitWear':case 'kitOff':case 'kitMend':case 'kitUp':{const pet=state.companions?.book[ui.modal.id]?.bond===100?ui.modal.id:Object.keys(state.companions?.book||{}).find(k=>state.companions.book[k].bond===100);const result=await change(act,{id,pet});render();if(act==='kitUp')message(result.failed?(result.lost?'강화 실패 · 장비 소멸':'강화 실패 · 장비 유지'):'강화 성공!');return;}
       case 'petEquip':await change('petEquip',{id:DQPets.stable(state).active===id?'':id});render();return;
       case 'speed':await change('speed');render();return;
