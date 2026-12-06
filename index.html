@@ -641,7 +641,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     '얼음':['❄️',5,'#90e9ff','이번 턴 몬스터의 움직임과 공격 정지'],
     '번개':['⚡',4,'#ffd447','펫 마법 위력의 180%로 타격'],
     '독':['☠️',3,'#c482ff','4턴 동안 독 피해'],
-    '회복':['💚',4,'#77ed9a','전투 중 3초마다 펫 최대 체력의 10% 자동 회복'],
+    '회복':['💚',4,'#77ed9a','회복 버튼을 누르면 펫 체력 최대 20 회복'],
     '수호':['🛡️',5,'#83a5ff','플레이어와 펫에게 각각 최대 체력의 25% 보호막']
   };
   const element=i=>i?.slot===2?(i.element||globalThis.DQExp.claws[i.owner]?.[0]||'불꽃'):'';
@@ -1060,7 +1060,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       return {...parts,kind:'hit',action:'healPulse',heroHit:0,petHit:0,allyHit:0,hit:0,counter:0,healed:0,recovery};
     }
     if(action==='petMagic'){
-      const claw=Special.elements[x.claw];check(x.claw!=='회복','회복 발톱은 자동으로 발동해요.');check(x.pet&&claw&&b.round>=x.jointAt,'동행 펫의 발톱 장착과 대기시간을 확인하세요.');
+      const claw=Special.elements[x.claw];check(x.claw!=='회복','펫 회복 버튼을 눌러 주세요.');check(x.pet&&claw&&b.round>=x.jointAt,'동행 펫의 발톱 장착과 대기시간을 확인하세요.');
       x.jointAt=b.round+1+claw[1];parts.heroHit=0;const element=x.claw;
       parts.claw=element;
       const power=Math.max(1,Math.floor(x.petAtk*.95));
@@ -1154,19 +1154,15 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     const s=copy(original),p=s.player,c=s.config,r=c.rules;
     const oldLevel=levelInfo(s).level;
     let result={};
-    if(s.battle)check(['petRegen','petMagic','healPulse','petStrike','jointStrike','summon',...Special.spells,'attack','guard','break','fastBattle','mute','speed'].includes(action),'진행 중인 전투를 먼저 마쳐 주세요.');
+    if(s.battle)check(['petHeal','petMagic','healPulse','petStrike','jointStrike','summon',...Special.spells,'attack','guard','break','fastBattle','mute','speed'].includes(action),'진행 중인 전투를 먼저 마쳐 주세요.');
     if(['buy','kitBuy','buyKit'].includes(action)){const key=action==='buy'?'gear/'+a.id:action==='kitBuy'?(Number(a.slot)===2?'claw/'+(a.element||'불꽃'):'petgear/'+a.slot+'/'+a.rank):'kit';check(Market.quote(s,key,now).limit>0,'보호 다이아를 제외한 잔액이 부족해요.');}
-    const companion=s.battle?.special;
-    let autoHeal=0;
-    if(companion?.claw==='회복'&&companion.petHp>0){
-      const last=companion.regenAt??now;
-      const ticks=Math.max(0,Math.floor((now-last)/3000));
-      companion.regenAt=last+ticks*3000;
-      autoHeal=Math.min(companion.petMax-companion.petHp,ticks*Math.max(1,Math.floor(companion.petMax/10)));
-      companion.petHp+=autoHeal;
-    }
     switch(action){
-      case 'petRegen':break;
+      case 'petHeal':{
+        const x=s.battle?.special;
+        check(x?.pet&&x.claw==='회복'&&x.petHp>0,'회복 발톱을 장착한 동행 펫이 필요해요.');
+        result.petRecovery=Math.min(20,x.petMax-x.petHp);
+        x.petHp+=result.petRecovery;break;
+      }
       case 'dailyHit':{
         const boss=s.dailyTitan??={hp:10000,last:''};
         check(boss.hp>0&&boss.last<day,'오늘의 공격을 사용할 수 없어요.');
@@ -1243,7 +1239,6 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
         const player=stats(s);
         s.battle={edition:2,special:Special.snapshot(s),monster:copy(monster),player,heroHp:player.hp,mobHp:monster.hp,round:0,
           gearIds:Object.values(s.equipped).filter(Boolean),wear:r.wear};
-        if(s.battle.special.claw==='회복')s.battle.special.regenAt=now;
         break;
       }
       case 'petMagic':case 'healPulse':case 'petStrike':case 'jointStrike':case 'fire':case 'ice':case 'bolt':case 'wave':case 'summon':case 'attack':case 'guard':case 'break':case 'fastBattle':{
@@ -1348,7 +1343,6 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       }
       default:throw new Error('지원하지 않는 동작이에요.');
     }
-    if(autoHeal)result.autoHeal=autoHeal;
     s.revision++;
     result.oldLevel=oldLevel;result.newLevel=levelInfo(s).level;
     return {state:s,result};
@@ -3128,7 +3122,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
   function controls(b){
     const x=b.special;if(!x)return '';
     const j=Math.max(0,x.jointAt-b.round),m=Math.max(0,x.magicAt-b.round);
-    const pet=btn('petStrike','펫 공격하기','btn soft','',!x.pet||x.petHp===0)+btn('petMagic',x.claw==='회복'?'💚 자동 회복 · 3초마다 10%':'펫 마법'+(x.claw?' · '+x.claw+' 발톱':' · 발톱 장착 필요')+(j?' · '+j+'턴':''),'btn soft','',!x.pet||!x.claw||x.claw==='회복'||x.petHp===0||j>0);
+    const pet=btn('petStrike','펫 공격하기','btn soft','',!x.pet||x.petHp===0)+(x.claw==='회복'?btn('petHeal','💚 펫 회복 +20','btn soft','',!x.petHp):btn('petMagic','펫 마법'+(x.claw?' · '+x.claw+' 발톱':' · 발톱 장착 필요')+(j?' · '+j+'턴':''),'btn soft','',!x.pet||!x.claw||x.petHp===0||j>0));
     let magic='';
     const grades=x.grades||[x.rank];
     if(!grades.some(g=>g>=2))magic='<details><summary>마법 사용 불가</summary><p>마법·영웅·드래곤 장비를 장착하세요.</p></details>';
@@ -3779,6 +3773,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       case 'tryCapture':{const r=await change(act,{id});if(r.success){sound('win');open('petDetail',id);}else{render();message('아직 조심스러워요. 간식을 주고 다시 시도하세요.');}return;}
       case 'catchPet':{const [pet,tool,before]=id.split('/');const r=await change(act,{id:pet,tool,before:Number(before)});const actor=document.querySelector('.capture-actor');if(actor){actor.classList.add('eating');await new Promise(done=>setTimeout(done,550));}if(r.success){sound('win');open('petDetail',pet);message('포획 성공! 이름을 지어 주세요.');}else{render();message('친밀도가 '+r.after+'%가 되었어요.');}return;}
       case 'buyCharm':await change(act);render();message('길들이기 방울을 받았어요.');return;
+      case 'petHeal':{const r=await change(act);render();if(r.petRecovery)showPetHeal(r.petRecovery);else message('펫 체력이 이미 가득 찼어요.');return;}
       case 'startBattle':await change(act,{id});sound('hit');open('battle');return;
       case 'petMagic':case 'healPulse':case 'petStrike':case 'jointStrike':case 'fire':case 'ice':case 'bolt':case 'wave':case 'summon':case 'guard':case 'break':case 'attack':case 'fastBattle':{
         let next=act,result;
@@ -3790,7 +3785,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
           open('battle','',{last:result});next='healPulse';
         }while(true);
         if(result.kind==='battleEnd'){sound(result.win?'win':'fail');open('battleResult','',{result});}
-        else{open('battle','',{last:result});showPetHeal(result.autoHeal);}return;
+        else{open('battle','',{last:result});}return;
       }
       case 'useTicket':await change(act,{id});render();message('교환권 1장의 사용을 기록했어요.');return;
       case 'deleteQuest':case 'deleteReward':await change(act,{id});close();message('목록에서 삭제했어요.');return;
@@ -3908,13 +3903,6 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     const actor=modalRoot.querySelector('.hero-side .companion-art')||modalRoot.querySelector('.hero-side');
     if(actor){const label=document.createElement('b');label.className='pet-regen-fx';label.textContent='💚 +'+amount;actor.append(label);setTimeout(()=>label.remove(),1300);}
   }
-  setInterval(async()=>{
-    const x=state?.battle?.special;
-    if(busy||loadError||document.hidden||x?.claw!=='회복'||!x.petHp||x.petHp>=x.petMax||(x.regenAt!==undefined&&Date.now()-x.regenAt<3000))return;
-    busy=true;
-    try{const result=await change('petRegen');render();showPetHeal(result.autoHeal);}
-    catch(error){message(error.message,true);}finally{busy=false;}
-  },200);
   let shownDay=E.dateKey();setInterval(()=>{const today=E.dateKey();if(today!==shownDay){shownDay=today;if(ui.modal?.type==='dailyTitan')render();}},1000);
   setInterval(()=>{if(admin&&Date.now()-lastActivity>15*60*1000){admin=false;ui.modal=null;nav('home');message('부모님 관리를 잠갔어요.');}},30000);
   window.addEventListener('pageshow',e=>{if(e.persisted){admin=false;ui.tab='home';ui.modal=null;state=S.read();render();}});
