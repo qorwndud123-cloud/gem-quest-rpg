@@ -49,6 +49,10 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
 
 .pet-regen-fx{position:absolute;z-index:10;top:0;left:0;color:#86ffad;background:#103927;border-radius:.5em;padding:.12em .4em;white-space:nowrap;pointer-events:none;animation:pet-heal-rise 1.3s both}@keyframes pet-heal-rise{to{transform:translateY(-18px);opacity:0}}@media(prefers-reduced-motion:reduce){.pet-regen-fx{animation:none}}
 
+.front-panel{border-top:4px solid var(--realm);background:linear-gradient(145deg,color-mix(in srgb,var(--realm) 25%,transparent),transparent 48%);padding:8px}.front-panel button,.front-nav button{margin:3px;min-height:42px}.front-worlds,.front-nav{display:flex;flex-wrap:wrap;gap:3px}.front-grid{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:2px}.front-grid .btn{margin:0;padding:2px;min-width:0}.front-meter{font-weight:bold;text-align:center;color:#ffe69b}.held-arm{position:absolute;right:5%;top:44%;font-size:clamp(22px,6vw,40px);z-index:3}.mob-side .held-arm{right:auto;left:0}.ward-active:after{content:'🔰';position:absolute;inset:0;display:grid;place-items:center;background:#73cbdc33;font-size:5rem;border:3px solid #83e4fb;border-radius:30%}
+
+.front-landscape{margin:12px 0;min-height:100px;display:flex;align-items:flex-end;padding:14px;border-radius:12px;background:linear-gradient(0deg,#111c,transparent),var(--scene) center/cover}.front-landscape strong{color:#fff;font-size:1.25rem}
+
 </style>
   <style>.dq-map {
   color: #edf5f8;
@@ -903,12 +907,118 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
 
 </script>
 <script>
+(() => {
+  const worlds=[
+    ['초원 세계','🌾','#4c8952','바람 언덕','풍차 들판','갈대 사자','풀잎'],
+    ['마법의 숲','🍄','#35635b','달버섯 길','속삭임 숲','고목 마녀','달빛'],
+    ['사막 왕국','🏜️','#bd8745','모래 시장','태양 궁전','황사 스핑크스','호박'],
+    ['얼음 왕국','❄️','#478ca8','빙하 항구','서리 성벽','빙하 여왕','서리'],
+    ['불과 용암의 세계','🌋','#a24231','홍염 광산','용암 분화구','불씨 비룡','용암'],
+    ['지옥 세계','🔥','#713249','재의 계단','망령 감옥','잿빛 재판관','잿불'],
+    ['천국 세계','☁️','#8197ba','구름 정원','여명 성소','여명의 파수꾼','여명'],
+    ['우주 세계','🪐','#474384','유성 항로','성운 기지','성운 포식자','성운'],
+    ['어둠의 세계','🌑','#423451','그림자 거리','월식 첨탑','월식 기사','월식'],
+    ['비밀 차원','🌀','#765499','거울 회랑','무한 문턱','차원의 설계자','차원']
+  ];
+  const weapons=[
+    ['검','⚔️',1,1,'균형 잡힌 베기'],['대검','🗡️',1.55,1.4,'강한 일격, 반격 피해 증가'],['활','🏹',.88,.75,'거리 유지 · 반격 감소'],
+    ['망치','🔨',1.1,1.2,'보호막 관통'],['도끼','🪓',1.3,1.1,'높은 타격력'],['창','🔱',1.05,.85,'긴 사거리 · 반격 감소'],
+    ['마법 지팡이','🪄',.95,1,'적 방어력 절반 무시'],['단검','🔪',.62,.65,'두 번 연속 타격'],['방패','🛡️',.55,.95,'내구도를 사용해 피해 감소']
+  ];
+  const blocks=[
+    ['나무 벽','🪵',1],['돌바닥','🧱',1],['침대','🛏️',2],['책장','📚',2],['꽃밭','🌷',2],
+    ['공격력','⚔️',5,'공격 +2'],['방어력','🏰',5,'방어 +2'],['생명력','❤️',5,'최대 체력 +15'],
+    ['치명타','💥',6,'일반 공격 10% 확률로 1.5배'],['회복','🌱',6,'전투 3턴마다 체력 +3'],
+    ['행운','🍀',6,'미니게임 희귀 보상 확률 10% → 20%'],['보호막','🔰',8,'하루 한 번 양쪽 피해 없이 적 공격 무효화'],
+    ['경험치','📖',6,'전투·미니게임 XP +10%'],['별빛 유리','🌠',0],['계절 등불','🏮',0]
+  ];
+  const houses=['작은 오두막','고급 주택','대저택','왕궁','천상의 궁전','우주 기지'];
+  const games=['장애물 달리기','보물찾기','낚시','몬스터 디펜스','미로 탈출','광물 채굴','보스 타임어택','활쏘기 대회'];
+  const empty=()=>({cleared:0,homes:{},stock:{},arms:{0:true},slots:[0],selected:0,guard:0,life:0,missions:{},events:{}});
+  const read=s=>s.frontier||empty();
+  const has=(s,k)=>Object.values(s.frontier?.homes||{}).some(h=>Object.values(h.tiles).includes(k));
+  const check=(v,msg)=>{if(!v)throw Error(msg||'선택할 수 없어요.');};
+  const add=(obj,k,n=1)=>obj[k]=(obj[k]||0)+n;
+  const daily=now=>DQEngine.dateKey(now);
+  const event=now=>{const day=daily(now),n=new Date(day+'T00:00:00Z');return {day,month:day.slice(0,7),type:(n.getUTCDate()-1)%6,season:['겨울','봄','여름','가을'][Math.floor(((n.getUTCMonth()+1)%12)/3)]};};
+  const festivals=['기간 한정 보스','희귀 몬스터','숨은 보물상자','계절 축제','추가 경험치','한정 무기 축제'];
+  function reward(s,f,post,now,xp,dia,reason){
+    const day=daily(now);if(f.pay?.day!==day)f.pay={day,dia:0,xp:0};
+    dia=Math.min(dia,1-f.pay.dia);xp=Math.min(Math.ceil(xp*(has(s,12)?1.1:1)),100-f.pay.xp);
+    f.pay.dia+=dia;f.pay.xp+=xp;if(xp||dia)post(s,dia,xp,xp,reason,now);return {xp,dia};
+  }
+  function encounter(s,id,now){
+    const f=read(s),i=Number(id);check(Number.isInteger(i)&&i>=0&&i<40&&i<=f.cleared,'이전 스테이지를 먼저 클리어하세요.');
+    const w=Math.floor(i/4),j=i%4,world=worlds[w],m={...s.config.monsters[Math.floor(i*(s.config.monsters.length-1)/39)]};
+    Object.assign(m,{name:j===3?world[5]:world[6]+' '+['정찰병','사냥꾼','수문장'][j],boss:j===3,skill:['normal','shield','heal','heavy'][j],hp:22+i*12,atk:5+i*2,def:1+i,xp:10+i*2});
+    return {i,w,j,m};
+  }
+  function finish(s,b,win,post,now){
+    const f=s.frontier,ev=b.festival,day=daily(now),first=b.front===f.cleared&&!ev;
+    let xp=0,drop='',unlock='';
+    if(win){
+      if(ev){if(!f.events[ev]){f.events[ev]=true;xp=25;add(f.stock,14);drop='계절 등불';}}
+      else{if(first){f.cleared++;if(f.cleared%4===0&&f.cleared<40)unlock=worlds[f.cleared/4][0];}
+        xp=first?b.monster.xp:3;if(event(now).type===4)xp*=2;}
+      xp=reward(s,f,post,now,xp,0,'세계 탐험').xp;
+    }
+    s.battle=null;return {kind:'battleEnd',win,monster:b.monster,xpAward:xp,round:b.round,lost:[],penalty:0,drop,unlock,goldAward:0};
+  }
+  function handle(s,a,post,now,rand){
+    const f=s.frontier??=empty(),[cmd,raw,other]=String(a.id).split('/'),n=Number(raw),w=Number(a.world??0),world=worlds[w];
+    check(world&&Number.isInteger(w)&&w*4<=f.cleared);const h=f.homes[w],e=event(now);
+    const pay=(cost,reason)=>{check(DQMarket.available(s)>=cost,'사용 가능한 다이아가 부족해요.');post(s,-cost,0,0,reason,now);};
+    if(cmd==='home'){check(houses[n]&&(!h||n>h.type));pay([8,15,24,36,50,65][n],houses[n]);f.homes[w]={type:n,floors:h?.floors||1,width:Math.max(h?.width||0,3+n),tiles:h?.tiles||{}};}
+    else if(cmd==='floor'||cmd==='expand'){check(h&&(cmd==='floor'?h.floors<5:h.width<10));pay(4,'집 확장');if(cmd==='floor')h.floors++;else h.width++;}
+    else if(cmd==='block'){check(blocks[n]?.[2]>0);pay(blocks[n][2],blocks[n][0]);add(f.stock,n);}
+    else if(cmd==='tile'){const [z,y,x]=raw.split('.').map(Number);check(h&&[z,y,x].every(Number.isInteger)&&z>=0&&z<h.floors&&y>=0&&y<h.width&&x>=0&&x<h.width);const k=Number(other),old=h.tiles[raw];
+      if(k===-1){check(old!==undefined);add(f.stock,old);delete h.tiles[raw];}else{check(blocks[k]&&f.stock[k]>0&&old===undefined,'빈 칸과 보유 블록을 확인하세요.');f.stock[k]--;h.tiles[raw]=k;}}
+    else if(cmd==='arm'){check(n>=1&&n<=8&&Number.isInteger(n)&&(!f.arms[n]||n===8));pay(n===8?5:4+n,'무기 상점');f.arms[n]=true;if(n===8){f.guard=Math.max(1,f.guard);f.life=12+4*f.guard;}if(f.slots.length<4&&!f.slots.includes(n))f.slots.push(n);}
+    else if(cmd==='upgrade'){check(f.guard>0&&f.guard<5);pay(3+f.guard,'방패 강화');f.guard++;f.life=12+4*f.guard;}
+    else if(cmd==='potion'){pay(1,'여행 물약');f.potions=(f.potions||0)+1;}
+    else if(cmd==='drink'){check(s.battle&&f.potions>0&&s.battle.heroHp<s.battle.player.hp,'체력과 보유 물약을 확인하세요.');f.potions--;s.battle.heroHp=Math.min(s.battle.player.hp,s.battle.heroHp+20);}
+    else if(cmd==='register'){check(f.arms[n]||(n===20&&f.potions>0)||(n===21&&has(s,11)));if(f.slots.includes(n)){check(n>=20||f.slots.some(k=>k!==n&&k<20),'무기 한 종류는 남겨 주세요.');f.slots=f.slots.filter(k=>k!==n);if(f.selected===n)f.selected=f.slots.find(k=>k<20);}else{check(f.slots.length<4,'먼저 슬롯 한 칸을 비워 주세요.');f.slots.push(n);}}
+    else if(cmd==='select'){check(n<20&&f.slots.includes(n));f.selected=n;}
+    else if(cmd==='mission'){check(f.cleared>=(w+1)*4&&!f.missions[w]);f.missions[w]=true;add(f.stock,13);f.arms[9+w]=true;return reward(s,f,post,now,30,1,world[0]+' 의뢰');}
+    else if(cmd==='local'){check(!f.arms[9+w]);pay(7+w,world[6]+' 무기');f.arms[9+w]=true;}
+    else if(cmd==='mini'){check(games[n]);if(a.event)check(!f.events[e.day]&&n===({2:1,3:4,5:6}[e.type]),'오늘의 이벤트를 확인하세요.');f.run={n,start:now,step:0,seed:Math.floor(rand()*0xffffff),pos:0,visited:[],event:a.event===true?e.day:''};}
+    else if(cmd==='play'){const r=f.run;check(r&&raw!==''&&Number.isInteger(n));const puzzle=challenge(r,now);
+      if(r.n===4){check(puzzle.moves.includes(n));r.pos=n;if(n!==15)return {};}
+      else{if(!puzzle.answers.includes(n)||puzzle.late){delete f.run;return {note:'다시 도전해 보세요.'};}r.visited.push(n);r.step++;if(r.step<puzzle.goal)return {};}
+      delete f.run;const prize=reward(s,f,post,now,8,1,games[r.n]);let loot='';
+      if(rand()<(has(s,10)?.2:.1)){add(f.stock,13);const relic=9+w;f.arms[relic]=true;loot=' · 별빛 유리 · '+weapon(relic).name;}
+      if(r.event===e.day&&!f.events[e.day]){f.events[e.day]=true;add(f.stock,14);loot+=' · '+e.season+' 등불';if(e.type===5){f.arms[19]=true;loot+=' · 축제 지팡이';}}
+      return {note:'성공! '+prize.xp+' XP · 다이아 '+prize.dia+'개'+loot};}
+    else if(cmd==='quit')delete f.run;
+    else throw Error('알 수 없는 행동이에요.');return {};
+  }
+  function weapon(id){const base=id<9?id:id===19?6:1+(id-9)%7;return {base,data:weapons[base],name:id<9?weapons[id][0]:id===19?'축제 지팡이':worlds[id-9][6]+' '+weapons[base][0]};}
+  function challenge(r,now){
+    const v=(r.seed+r.step*17)%9,elapsed=now-r.start,phase=Math.floor(elapsed/550)%5;
+    const p={goal:3,answers:[],labels:[],prompt:''};
+    if(r.n===0){p.prompt=['바위가 앞에 있어요','낮은 나뭇가지','갈림길의 웅덩이'][v%3];p.labels=['뛰어넘기','숙이기','옆으로'];p.answers=[v%3];p.late=elapsed>18000;}
+    if(r.n===1){p.prompt='지도 단서 · '+(1+Math.floor(v/3))+'행 '+(1+v%3)+'열';p.labels=Array(9).fill('📦');p.answers=[v];}
+    if(r.n===2){p.prompt='찌가 잠길 때 낚아채세요';p.labels=['🎣 낚아채기'];p.answers=phase>=3?[0]:[];p.goal=1;}
+    if(r.n===3){p.prompt=['왼쪽','가운데','오른쪽'][v%3]+' 길에서 몬스터가 접근해요';p.labels=['왼쪽 포탑','중앙 포탑','오른쪽 포탑'];p.answers=[v%3];p.late=elapsed>16000;}
+    if(r.n===4){const walls=r.seed%2?[2,5,9,11]:[4,6,10,12];p.prompt='🧭에서 🚪까지 인접한 칸으로 이동하세요';p.labels=Array.from({length:16},(_,i)=>walls.includes(i)?'🧱':i===r.pos?'🧭':i===15?'🚪':'·');p.moves=p.labels.map((_,i)=>i).filter(i=>!walls.includes(i)&&Math.abs((i%4)-(r.pos%4))+Math.abs(Math.floor(i/4)-Math.floor(r.pos/4))===1);}
+    if(r.n===5){p.prompt='금이 간 광맥을 세 번 채굴하세요';p.labels=Array.from({length:9},(_,i)=>i===v?'💎':'🪨');p.answers=[v];}
+    if(r.n===6){p.prompt='10초 안에 보스의 약점을 5번 맞히세요';p.labels=Array.from({length:9},(_,i)=>i===v?'🎯':'🐲');p.answers=[v];p.late=elapsed>10000;p.goal=5;}
+    if(r.n===7){p.prompt='조준점이 중앙에 올 때 발사하세요';p.labels=['🏹 발사'];p.answers=phase===2?[0]:[];p.goal=2;}
+    return {...p,phase};
+  }
+  globalThis.DQFront={worlds,weapons,blocks,houses,games,read,has,event,festivals,encounter,finish,handle,weapon,challenge};
+  if(typeof module!=='undefined')module.exports=globalThis.DQFront;
+})();
+
+</script>
+<script>
 /* 순수 게임 규칙. 모든 명령은 복사본에서 완료된 뒤 한 번에 저장된다. */
 (() => {
   'use strict';
   const D=globalThis.DQData || require('./data.js');
   const Special=globalThis.DQSpecial||require('./special.js');
   const Market=globalThis.DQMarket||require('./market.js');
+  const Front=globalThis.DQFront||require('./frontier.js');
   const Exp=globalThis.DQExp||require('./expedition.js');
   const Pets=globalThis.DQPets||require('./pets.js');
   const copy=value=>JSON.parse(JSON.stringify(value));
@@ -983,6 +1093,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     const bond=resonance(s);
     v.hp+=12*bond;v.atk+=3*bond;v.def+=2*bond;
     const companion=Pets.stats(s);v.hp+=Special.bonus(s,s.companions?.active).hp;v.atk+=companion.atk;v.def+=companion.def;
+    if(Front.has(s,5))v.atk+=2;if(Front.has(s,6))v.def+=2;if(Front.has(s,7))v.hp+=15;
     return v;
   }
   function addItem(s,defId){
@@ -1043,15 +1154,24 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     return 'normal';
   }
   const advised=kind=>kind==='heavy'?'guard':['heal','shield'].includes(kind)?'break':'attack';
-  function fightTurn(b,action,variant){
+  function fightTurn(b,action,variant,s,rand){
     const healing=b.special?.ally==='dragon'&&b.special.variant==='mender'&&b.special.turns>0;
     check(healing?action==='healPulse':action!=='healPulse','회복 드래곤의 스킬 상태를 확인하세요.');
     const kind=intent(b),m=b.monster;
     if(['petStrike','jointStrike','petMagic'].includes(action))check(b.special?.petHp!==0,'펫이 휴식 중이에요.');
     let hit=Math.max(1,b.player.atk-m.def),counter=Math.max(1,m.atk-b.player.def),healed=0;
+    const front=Front.read(s),held=Front.weapon(front.selected),base=held.base;
+    let crit=false;
+    if(action==='attack'&&base){
+      const def=base===6?Math.floor(m.def/2):m.def;
+      hit=Math.max(1,Math.round((b.player.atk+(front.selected>=9?2:0)-def)*held.data[2]))*(base===7?2:1);
+      counter=Math.max(1,Math.ceil(counter*held.data[3]));
+    }
+    if(action==='attack'&&Front.has(s,8)&&rand()<.1){crit=true;hit=Math.ceil(hit*1.5);}
+    if(b.enemyWeapon!==undefined)counter=Math.max(1,Math.round(counter*[1,1.12,.9,1.15,1.1,1,.98,.85][b.enemyWeapon]));
     if(action==='guard')hit=Math.max(1,Math.floor(hit*.5));
     if(action==='break'&&!['shield','heal'].includes(kind))hit=Math.max(1,Math.floor(hit*.6));
-    if(kind==='shield'&&action!=='break')hit=Math.max(1,Math.floor(hit*.25));
+    if(kind==='shield'&&action!=='break'&&!(action==='attack'&&base===3))hit=Math.max(1,Math.floor(hit*.25));
     const parts=Special.damage(b,action,hit,kind,variant);hit=parts.heroHit+parts.petHit+parts.allyHit;
     const x=b.special,role=x?.petHp===0?null:Exp.roles[x?.pet];let burn=0,frozen=false,recovery=0;
     if(parts.ally==='dragon'&&parts.variant==='mender'){
@@ -1091,13 +1211,15 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
         parts.petBlocked=Math.min(incoming,x.petBarrier||0);x.petBarrier=(x.petBarrier||0)-parts.petBlocked;
         parts.petDamage=Math.min(x.petHp,incoming-parts.petBlocked);x.petHp-=parts.petDamage;
       }
+      if(base===8&&front.life>0){counter=Math.ceil(counter*(1-(.2+.1*front.guard)));front.life--;}
       if(x?.barrier){parts.absorbed=Math.min(x.barrier,counter);x.barrier-=parts.absorbed;counter-=parts.absorbed;}
       counter=Math.min(counter,b.heroHp);b.heroHp-=counter;
     }
     if(b.heroHp>0&&((role==='회복형'&&b.round%3===0)||(parts.ally==='dragon'&&parts.variant==='mender'))){
       recovery=Math.min(b.player.hp-b.heroHp,Math.max(1,Math.floor(b.player.hp*(parts.variant==='mender'?.10:.05))));b.heroHp+=recovery;
     }
-    return {...parts,burn,frozen,recovery,kind:'hit',intent:kind,action,hit,counter,healed};
+    if(b.heroHp>0&&Front.has(s,9)&&b.round%3===0){const plus=Math.min(3,b.player.hp-b.heroHp);b.heroHp+=plus;recovery+=plus;}
+    return {...parts,crit,weapon:front.selected,burn,frozen,recovery,kind:'hit',intent:kind,action,hit,counter,healed};
   }
   function screenTime(s,day=dateKey()){
     const week=weekKey(day);
@@ -1120,10 +1242,16 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       item.durability=Math.max(0,item.durability-wear);
       if(!item.durability){lost.push(find(s.config.gear,item.defId).name);removeItem(s,item);}
     }
+    const petLost=[];
+    if(b.special?.pet){for(const i of Special.bag(s).filter(i=>i.owner===b.special.pet)){i.hp=Math.max(0,i.hp-b.wear);if(!i.hp)petLost.push(Special.title(i));}
+      if(petLost.length)s.petKit=s.petKit.filter(i=>i.hp>0);}
+    lost.push(...petLost);
+    if(b.front!==undefined)return {...Front.finish(s,b,win,post,now),lost};
     let drop='',penalty=0,xpAward=0;
     const repeat=!!s.kills[m.id];
     if(win){
       xpAward=b.edition===2?rewardXp(s,m,now):m.xp;
+      if(Front.has(s,12)){xpAward=Math.floor(xpAward*1.1);if(repeat&&b.edition===2)xpAward=Math.min(xpAward,Math.max(0,6-(s.huntXp.day===dateKey(now)?s.huntXp.paid:0)));}
       if(repeat&&b.edition===2){
         if(s.huntXp.day!==dateKey(now))s.huntXp={day:dateKey(now),paid:0};
         s.huntXp.paid+=xpAward;
@@ -1135,10 +1263,6 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       post(s,-penalty,0,0,m.name+' 전투 패배',now);
     }
     const stageIndex=D.stages.findIndex(st=>st.id===m.stage);
-    const petLost=[];
-    if(b.special?.pet){for(const i of Special.bag(s).filter(i=>i.owner===b.special.pet)){i.hp=Math.max(0,i.hp-b.wear);if(!i.hp)petLost.push(Special.title(i));}
-      if(petLost.length)s.petKit=s.petKit.filter(i=>i.hp>0);}
-    lost.push(...petLost);
     const unlock=win&&m.boss&&s.kills[m.id]===1?(D.stages[stageIndex+1]?.name||'모든 스테이지 클리어'):'';
     const iron=b.special?.grades?.includes(1),treasure=b.special?.pet==='slime';
     const cents=win?(5+stageIndex+(m.boss?10:0))*(100+(iron?1:0)+(treasure?20:0))+(s.goldFraction||0):0;
@@ -1154,7 +1278,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     const s=copy(original),p=s.player,c=s.config,r=c.rules;
     const oldLevel=levelInfo(s).level;
     let result={};
-    if(s.battle)check(['petHeal','petMagic','healPulse','petStrike','jointStrike','summon',...Special.spells,'attack','guard','break','fastBattle','mute','speed'].includes(action),'진행 중인 전투를 먼저 마쳐 주세요.');
+    if(s.battle)check(['frontSlot','frontWard','petHeal','petMagic','healPulse','petStrike','jointStrike','summon',...Special.spells,'attack','guard','break','fastBattle','mute','speed'].includes(action),'진행 중인 전투를 먼저 마쳐 주세요.');
     if(['buy','kitBuy','buyKit'].includes(action)){const key=action==='buy'?'gear/'+a.id:action==='kitBuy'?(Number(a.slot)===2?'claw/'+(a.element||'불꽃'):'petgear/'+a.slot+'/'+a.rank):'kit';check(Market.quote(s,key,now).limit>0,'보호 다이아를 제외한 잔액이 부족해요.');}
     switch(action){
       case 'petHeal':{
@@ -1234,11 +1358,27 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
         if(destroyed)removeItem(s,item);
         result={kind:'upgrade',success,destroyed,name:def.name,rank:def.rank,slot:def.slot,plus:item.plus,cost};break;
       }
-      case 'startBattle':{
-        const monster=find(c.monsters,a.id);check(available(s,monster),gateReason(s,monster));
+      case 'frontAction':case 'frontSlot':{
+        if(action==='frontSlot')check((/^(register|select)\//.test(a.id)||(a.id==='drink'&&s.frontier?.slots.includes(20))),'퀵슬롯을 확인하세요.');
+        result=Front.handle(s,a,post,now,env.random||Math.random);break;
+      }
+      case 'frontWard':{
+        const b=s.battle,f=s.frontier;check(b&&Front.has(s,11)&&f.shieldDay!==day,'오늘 보호막을 사용할 수 없어요.');
+        check(!(b.special?.turns&&b.special.variant==='mender'),'회복이 끝나면 사용할 수 있어요.');
+        f.shieldDay=day;b.round++;result={kind:'hit',action:'frontWard',hit:0,counter:0};
+        if(b.round>=turnLimit)result={...result,...finishBattle(s,false,now)};break;
+      }
+      case 'frontBattle':case 'frontEvent':case 'startBattle':{
+        let m,enc;
+        if(action==='startBattle'){m=find(c.monsters,a.id);check(available(s,m),gateReason(s,m));}
+        else{enc=Front.encounter(s,a.id,now);m=enc.m;s.frontier??=Front.read(s);
+          if(action==='frontEvent'){const ev=Front.event(now);check(ev.type<2&&!s.frontier.events[day],'기간이 지난 이벤트예요.');m.name=ev.season+' '+(ev.type?'별빛 정령':'축제의 수호룡');m.hp*=2;m.boss=!ev.type;}}
+        const monster=m;
         const player=stats(s);
         s.battle={edition:2,special:Special.snapshot(s),monster:copy(monster),player,heroHp:player.hp,mobHp:monster.hp,round:0,
           gearIds:Object.values(s.equipped).filter(Boolean),wear:r.wear};
+        s.battle.enemyWeapon=Math.abs([...monster.id].reduce((sum,ch)=>sum+ch.charCodeAt(0),enc?.i||0))%8;
+        if(enc){s.battle.front=enc.i;if(action==='frontEvent')s.battle.festival=day;}
         break;
       }
       case 'petMagic':case 'healPulse':case 'petStrike':case 'jointStrike':case 'fire':case 'ice':case 'bolt':case 'wave':case 'summon':case 'attack':case 'guard':case 'break':case 'fastBattle':{
@@ -1249,7 +1389,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
             const snapshot=Special.snapshot(s);Object.assign(b.special,{claw:snapshot.claw,petMax:snapshot.petMax,petHp:snapshot.petMax});
           }
           do{
-            result=fightTurn(b,action==='fastBattle'?advised(intent(b)):action,a.variant);
+            result=fightTurn(b,action==='fastBattle'?advised(intent(b)):action,a.variant,s,env.random||Math.random);
             if(!b.mobHp||!b.heroHp||(result.action!=='healPulse'&&b.round>=turnLimit)){result={...result,...finishBattle(s,b.mobHp===0,now)};break;}
           }while(action==='fastBattle');
           break;
@@ -2985,7 +3125,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
   function adventure(){
     const stage=D.stages.find(st=>st.id===u.stage)||D.stages[0],monsters=s.config.monsters.filter(m=>m.stage===stage.id);
     return `${titleBlock('모험 지도','몬스터를 순서대로 처치하고 보스에게 도전하세요.',btn('bestiary',I('book')+' 도감','btn soft'))}
-      ${btn('expedition','펫 잡기 모험','btn soft')} ${btn('dailyTitan','별잠 거인 · 일일 도전','btn gold')} ${info('모험 골드',fmt(s.gold||0)+' G')}<p class="hint">1–6 초보자의 숲 · 7–12 철의 광산 · 13–18 마법의 왕국 · 19–24 영웅의 전장 · 25–30 드래곤의 섬</p>${DQMap.render(D.stages,stage,Object.fromEntries(D.stages.map(st=>{
+      ${btn('expedition','펫 잡기 모험','btn soft')} ${btn('frontHub','세계 탐험 · 집 · 미니게임','btn primary','map/0')} ${btn('dailyTitan','별잠 거인 · 일일 도전','btn gold')} ${info('모험 골드',fmt(s.gold||0)+' G')}<p class="hint">1–6 초보자의 숲 · 7–12 철의 광산 · 13–18 마법의 왕국 · 19–24 영웅의 전장 · 25–30 드래곤의 섬</p>${DQMap.render(D.stages,stage,Object.fromEntries(D.stages.map(st=>{
         const group=s.config.monsters.filter(m=>m.stage===st.id),cleared=!!s.kills[group.at(-1).id];
         return [st.id,{cleared,open:E.available(s,group[0]),current:!cleared&&E.nextMonster(s).stage===st.id,kills:group.filter(m=>s.kills[m.id]).length,total:group.length}];
       })))}
@@ -3377,6 +3517,57 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
 </script>
 <script>
 (() => {
+ const F=DQFront,V=DQView,{btn,info}=V;
+ function panel(s,m){
+   const [page='map',raw='0',floor='0',tool='-1']=String(m.id||'map/0').split('/'),w=Number(raw),f=F.read(s),world=F.worlds[w]||F.worlds[0],home=f.homes[w],clock=F.event(Date.now());
+   const go=(p,label,id=w)=>btn('frontHub',label,'btn soft',p+'/'+id);
+   const doIt=(key,label,locked=false)=>btn('frontAction',label,'btn soft',key,locked);
+   let body='<nav class="front-nav">'+[['map','세계 지도'],['arcade','미니게임'],['events','이벤트'],['house','내 집'],['shop','세계 상점']].map(([p,l])=>go(p,l)).join('')+'</nav>';
+   if(page==='map'){
+     body+='<div class="front-worlds">'+F.worlds.map(([name,icon,color],i)=>btn('frontHub',icon+' '+name+(f.cleared>=4*i+4?' ✓':f.cleared<4*i?' 🔒':''),'btn '+(w===i?'primary':'soft'),'map/'+i,f.cleared<i*4)).join('')+'</div>';
+     body+='<div class="front-landscape scene-'+DQData.stages[[0,1,5,3,2,14,13,16,11,19][w]].id+'"><strong>'+world[1]+' '+world[0]+'</strong></div>'+info('세계 탐험',f.cleared+' / 40')+[0,1,2,3].map(j=>btn('frontBattle',world[3+Math.floor(j/2)]+' · '+(j===3?'보스 '+world[5]:(j+1)+'단계'),'btn gold',String(4*w+j),4*w+j>f.cleared)).join('');
+     body+=info(world[0]+' 의뢰',world[5]+' 격파 · '+world[6]+' 무기와 별빛 유리')+doIt('mission','의뢰 보상 받기',f.cleared<4*w+4||f.missions[w]);
+   }
+   if(page==='shop'){
+     body+=info(world[0]+' 특산 장비',F.weapon(9+w).name)+doIt('local','구매 · '+(7+w)+' 💎',f.arms[9+w]);
+     body+=F.weapons.slice(1).map(([n,i,,,desc],k)=>'<article>'+info(i+' '+n,desc)+doIt('arm/'+(k+1),k===7&&f.guard?'방패 교체 · 5 💎':'구매 · '+(k===7?5:5+k)+' 💎',k!==7&&f.arms[k+1])+'</article>').join('');
+     if(f.guard)body+=info('방패 '+f.guard+'등급','내구도 '+f.life+' · 감소율 '+(20+10*f.guard)+'%')+doIt('upgrade','방패 강화 · '+(3+f.guard)+' 💎',f.guard===5);
+     body+=doIt('potion','🧪 여행 물약 · 체력 20 회복 · 1 💎')+slots(s);
+   }
+   if(page==='house'){
+     body+=info(world[0],home?F.houses[home.type]+' · '+home.width+' × '+home.width+' · '+home.floors+'층':'집을 선택하세요');
+     body+=F.houses.map((n,i)=>doIt('home/'+i,n+' · '+[8,15,24,36,50,65][i]+' 💎',home&&home.type>=i)).join('');
+     if(home){body+=doIt('expand','면적 확장 · 4 💎',home.width>=10)+doIt('floor','층 추가 · 4 💎',home.floors>=5);
+       const z=Math.min(Number(floor),home.floors-1);
+       body+='<h3>건축 상점</h3>'+F.blocks.map(([name,icon,cost,desc],i)=>cost?doIt('block/'+i,icon+' '+name+' · '+(desc||'장식')+' · '+cost+' 💎'): '').join('');
+       body+='<h3>설치할 블록과 위치</h3>'+Array.from({length:home.floors},(_,i)=>btn('frontHub',(i+1)+'층','btn '+(z===i?'primary':'soft'),'house/'+w+'/'+i+'/'+tool)).join('')+
+         [-1,...Object.keys(f.stock).map(Number).filter(i=>f.stock[i]>0)].map(i=>btn('frontHub',i===-1?'회수':F.blocks[i][1]+' ×'+f.stock[i],'btn '+(Number(tool)===i?'primary':'soft'),'house/'+w+'/'+z+'/'+i)).join('')+
+         '<div class="front-grid" style="--cols:'+home.width+'">'+Array.from({length:home.width**2},(_,i)=>{const pos=[z,Math.floor(i/home.width),i%home.width].join('.'),k=home.tiles[pos];return doIt('tile/'+pos+'/'+tool,F.blocks[k]?.[1]||'·',Number(tool)===-1?k===undefined:k!==undefined||!f.stock[tool]);}).join('')+'</div>';
+     }
+   }
+   if(page==='events'){
+     body+=info(clock.season+' · '+clock.day,F.festivals[clock.type])+ '<p>한국 시간 자정에 이벤트가 바뀌어요.</p>';
+     if(clock.type===4)body+=info('세계 탐험','오늘의 전투 XP 두 배');
+     else body+=clock.type<2?btn('frontEvent','이벤트 몬스터 도전','btn gold',String(w),f.events[clock.day]):doIt('festival','이벤트 미니게임 시작',f.events[clock.day]);
+   }
+   if(page==='arcade'){
+     if(!f.run)body+=F.games.map((n,i)=>doIt('mini/'+i,n)).join('');
+     else{const r=f.run,p=F.challenge(r,Date.now());body+=info(F.games[r.n],p.prompt)+'<div class="front-meter" data-front-clock></div><div class="front-grid" style="--cols:'+(r.n===4?4:3)+'">'+p.labels.map((t,i)=>doIt('play/'+i,t,p.moves&&!p.moves.includes(i))).join('')+'</div>'+doIt('quit','그만하기');}
+     body+='<p>새 콘텐츠 보상 합계는 하루 최대 다이아 1개와 100 XP예요.</p>';
+   }
+   return [world[1]+' '+world[0],'<section class="front-panel" style="--realm:'+world[2]+'">'+body+'</section>'];
+ }
+ function slots(s){const f=F.read(s);return '<details><summary>퀵슬롯 편집 ('+f.slots.length+'/4)</summary>'+[...Object.keys(f.arms).map(Number),...(f.potions||f.slots.includes(20)?[20]:[]),...(F.has(s,11)||f.slots.includes(21)?[21]:[])].map(n=>btn('frontSlot',(f.slots.includes(n)?'✓ ':'')+(n===20?'🧪 여행 물약':n===21?'🔰 보호막':F.weapon(n).name),'btn soft','register/'+n)).join('')+'</details>';}
+ function battle(s){const f=F.read(s),b=s.battle,shield=F.has(s,11),used=f.shieldDay===DQEngine.dateKey();
+   return '<div class="front-nav">'+f.slots.map(n=>n===20?btn('frontSlot','🧪 ×'+(f.potions||0),'btn soft','drink',!f.potions):n===21?btn('frontWard','🔰 '+(shield&&!used?1:0)+'회','btn soft','',!shield||used):btn('frontSlot',F.weapon(n).data[1]+F.weapon(n).name,'btn '+(n===f.selected?'primary':'soft'),'select/'+n)).join('')+
+     (shield&&!f.slots.includes(21)?btn('frontWard','🔰 특수 보호막 · '+(used?0:1)+'회','btn soft','',used):'')+'</div>'+slots(s);}
+ function clock(s){const el=document.querySelector('[data-front-clock]'),r=s.frontier?.run;if(!el||!r)return;const p=F.challenge(r,Date.now());el.textContent=r.n===2?(p.phase>=3?'🐟 찌가 잠겼어요!':'🌊 기다리기'):r.n===7?['● · ◎ · ·','· ● ◎ · ·','· · 🎯 · ·','· · ◎ ● ·','· · ◎ · ●'][p.phase]:[0,3,6].includes(r.n)?'남은 시간 '+Math.max(0,Math.ceil(((r.n===6?10000:r.n===3?16000:18000)-(Date.now()-r.start))/1000))+'초':'';}
+ globalThis.DQFrontView={panel,battle,clock};
+})();
+
+</script>
+<script>
+(() => {
   'use strict';
   const D=DQData,E=DQEngine,A=DQArt,I=DQIcon,V=DQView;
   const {esc,fmt,sign,time,duration,diamond,xp,badge,btn,iconBtn,head,info,bar,heroProps,field,numberField,select,submit}=V;
@@ -3397,7 +3588,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
   }
   function customize(s){
     const p=s.player;
-    return ['캐릭터 꾸미기',`<div class="avatar-stage scene-forest"><div class="preview-avatar">${A.hero(heroProps())}</div></div><form data-form="customize" class="form-stack">
+    return ['캐릭터 꾸미기',`<div class="avatar-stage scene-forest"><div class="preview-avatar">${A.hero(heroProps())}${DQFront.read(s).selected?'<b class="held-arm">'+DQFront.weapon(DQFront.read(s).selected).data[1]+'</b>':''}</div></div><form data-form="customize" class="form-stack">
       ${field('name','모험가 이름',p.name,{attrs:'maxlength="12"'})}<div class="form-grid">${[['look','외형',D.looks],['cape','망토',D.capes],['wings','날개',D.wings],['pet','펫',D.pets]].map(([k,n,opts])=>select(k,n,Object.entries(opts),p[k])).join('')}</div>
       ${select('title','표시할 칭호',E.achievements(s).filter(t=>t.unlocked).map(t=>[t.id,t.name]),p.title)}${submit('꾸미기 저장')}</form>`];
   }
@@ -3442,11 +3633,11 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     const b=s.battle,m=b.monster,stage=D.stages.find(st=>st.id===m.stage);
     const hp=(name,current,max)=>`<div><strong>${esc(name)}</strong><span>${fmt(current)} / ${fmt(max)}</span>${bar(current,max,'health')}</div>`;
     const healing=b.special?.ally==='dragon'&&b.special.variant==='mender'&&b.special.turns>0;
-    return ['턴제 전투',`<div class="battle-top">${badge('TURN '+(b.round+1),'level')}<span>${esc(stage.name)}</span>${btn('speed',(s.battleSpeed||1)+'배','btn soft')}${btn('mute',s.muted?'소리 꺼짐':'소리 켜짐','btn soft')}</div>
-      <div class="arena scene-${stage.id}">${DQSpecialView.resident(b.special?.ally,b.special?.variant)}<div class="fighter hero-side ">${A.hero(heroProps())}${DQPetView.sprite(s,DQPets.stable(s).active)}</div><div class="fighter mob-side ">${A.monster(m.id)}</div></div>
+    return ['턴제 전투',`<div class="battle-top">${badge('TURN '+(b.round+1),'level')}<span>${esc(b.front===undefined?stage.name:DQFront.worlds[Math.floor(b.front/4)][0])}</span>${btn('speed',(s.battleSpeed||1)+'배','btn soft')}${btn('mute',s.muted?'소리 꺼짐':'소리 켜짐','btn soft')}</div>
+      <div class="arena scene-${b.front===undefined?stage.id:D.stages[[0,1,5,3,2,14,13,16,11,19][Math.floor(b.front/4)]].id}">${DQSpecialView.resident(b.special?.ally,b.special?.variant)}<div class="fighter hero-side ">${A.hero(DQFront.read(s).selected?heroProps({equipment:{...heroProps().equipment,sword:null}}):heroProps())}${DQFront.read(s).selected?'<b class="held-arm">'+DQFront.weapon(DQFront.read(s).selected).data[1]+'</b>':''}${DQPetView.sprite(s,DQPets.stable(s).active)}</div><div class="fighter mob-side ">${A.monster(m.id)}${b.enemyWeapon===undefined?'':'<b class="held-arm">'+DQFront.weapons[b.enemyWeapon][1]+'</b>'}</div></div>
       <div class="hp-grid">${hp(s.player.name,b.heroHp,b.player.hp)}${hp(m.name,b.mobHp,m.hp)}${b.special?.petMax?hp(b.special.petHp===0?'동행 펫 · 전투 불능':'동행 펫',b.special.petHp,b.special.petMax):''}</div>
       ${healing?info('회복 드래곤', '양쪽 모두 피해를 받지 않아요. 남은 회복 '+b.special.turns+'회')+btn('healPulse','회복 계속하기','btn primary full'):`<p class="battle-log">${last?.action==='healPulse'?'회복 완료 · 전투를 재개할 수 있어요.':last?`내 공격 ${fmt(last.hit)} 피해 · 상대 반격 ${fmt(last.counter)} 피해`:'전투 준비 완료. 먼저 공격하세요!'}</p>
-      ${DQSpecialView.controls(b)}${DQSpecialView.log(last)}${b.edition===2?info('다음 행동 · '+(b.round+1)+'턴',({normal:'일반 공격',heavy:'강공 예고 · 방어 추천',rage:'격노 공격',heal:'회복 예고 · 돌파 추천',shield:'보호막 예고 · 돌파 추천'})[E.intent(b)]):''}
+      ${DQFrontView.battle(s)}${DQSpecialView.controls(b)}${DQSpecialView.log(last)}${b.edition===2?info('다음 행동 · '+(b.round+1)+'턴',({normal:'일반 공격',heavy:'강공 예고 · 방어 추천',rage:'격노 공격',heal:'회복 예고 · 돌파 추천',shield:'보호막 예고 · 돌파 추천'})[E.intent(b)]):''}
       <div class="button-row">${b.edition===2?btn('guard','방어','btn soft')+btn('break','돌파','btn soft'):''}${btn('attack',I('sword')+' 공격하기','btn gold')}${btn('fastBattle',I('bolt')+' 끝까지 진행','btn soft')}</div>`}`];
   }
   function battleResult(r){
@@ -3473,6 +3664,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       case 'boxResult':return DQMarketView.results(m.result,m.skip);
       case 'dailyTitan':{const hp=s.dailyTitan?.hp??10000,ready=hp>0&&(!s.dailyTitan?.last||s.dailyTitan.last<E.dateKey());
         return ['별잠 거인', '<div class="daily-giant">🌌 🗿</div>'+info('남은 체력 / 최대 체력',fmt(hp)+' / 10,000')+bar(hp,10000,'health')+info('처치 보상','500 XP')+info('오늘 남은 공격',ready?'1회':'0회')+'<p>별빛 아래 잠든 거인은 반격하지 않아요. 남은 체력은 내일도 이어져요.</p>'+btn('dailyHit',hp?'오늘의 공격':'처치 완료','btn gold full','',!ready)];}
+      case 'frontHub':return DQFrontView.panel(s,m);
       case 'expedition':return DQPetView.expedition(s);
       case 'armory':return DQSpecialView.armory(s,m.id);
       case 'kitTrashAsk':{const i=DQSpecial.bag(s).find(v=>v.id===m.id);return ['펫 장비를 버릴까요?',info(DQSpecial.title(i),'+'+i.plus+' · 내구도 '+i.hp)+(i.rank>=2?'<p class="notice warn">마법 등급 이상 장비예요.</p>':'')+'<p>영구 삭제되며 보상은 없어요.</p>'+btn('close','취소','btn soft')+btn('kitTrash','영구 삭제','btn gold',i.id)];}
@@ -3564,9 +3756,10 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     const item=s.inventory.find(it=>it.id===s.equipped.sword),gear=item&&s.config.gear.find(g=>g.id===item.defId);
     const rank=gear?.rank||0,plus=item?.plus||0,tint=colors[rank],fx=[],animations=[];
     const action=r.action||(requested==='fastBattle'?'attack':requested);
-    const move=action==='guard'||action==='break'?action:Object.keys(poses)[Math.floor(Math.random()*5)];
-    const critical=action==='attack'&&r.hit>0&&Math.random()<.15;
-    const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,scale=(reduced?.09:1)/(s.battleSpeed||1);
+    const weapon=DQFront.weapon(r.weapon||0);
+    const move=action==='attack'&&weapon.base?['sweep','chop','thrust','chop','diagonal','thrust','sweep','spin','guard'][weapon.base]:action==='guard'||action==='break'?action:Object.keys(poses)[Math.floor(Math.random()*5)];
+    const critical=r.crit||(action==='attack'&&r.hit>0&&!DQFront.has(s,8)&&Math.random()<.15);
+    const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,scale=(reduced?.09:1)*(action==='attack'?weapon.data[3]:1)/(s.battleSpeed||1);
     const animate=(el,frames,duration,delay=0)=>{
       const a=el.animate(frames,{duration:duration*scale,delay:delay*scale,easing:'ease-in-out',fill:'both'});animations.push(a);return a;
     };
@@ -3581,6 +3774,8 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     try{
       const [wind,strike,a1,a2]=poses[move];
       animate(hero,[{transform:'none'},{transform:wind,offset:.22},{transform:strike,offset:.49},{transform:move==='guard'?strike:'none',offset:.78},{transform:'none'}],510);
+      if(action==='attack'&&weapon.base){const symbol=['','⚔','➶','💥','🪓','➤','✧','╱╱','🛡'][weapon.base];
+        trail(effect(arena,symbol,'turn-cast',tint),'translateX(-95%) scale(.6)','translateX(85%) scale(1.3)',260,70);}
       const blade=effect(hero,'','turn-blade',tint);blade.style.filter='drop-shadow(0 0 '+(1+plus+rank)+'px currentColor)';
       trail(blade,'rotate('+a1+'deg)','rotate('+a2+'deg)',move==='guard'?500:270);
       if(move==='break'){
@@ -3597,11 +3792,11 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       else sound('hit');
       number(foe,r.heroHit??r.hit,135,critical);
       const region=DQWorld.findIndex(st=>st.id===m.stage),special=m.boss&&r.intent&&r.intent!=='normal';
-      const style=monsterStyle(m,b.round+1);
+      const style=b.enemyWeapon===undefined?monsterStyle(m,b.round+1):['sword','slam','orb','slam','claw','sword','orb','claw'][b.enemyWeapon];
       const counterPose={jump:'translate(-40%,-48%)',claw:'translateX(-68%) skewX(14deg)',sword:'translateX(-30%) rotate(-25deg)',slam:'translate(-25%,-27%) scaleY(1.13)',orb:'translateY(-9%)',breath:'scale(1.1) rotate(6deg)',wing:'translate(-29%,-30%) rotate(-14deg)'}[style];
       animate(foe,[{transform:'none'},{transform:'translateX(12%) rotate(7deg)',offset:.32},{transform:'none',offset:.47},{transform:r.counter?counterPose:'none',offset:.73},{transform:'none'}],490);
       if(r.counter||special||r.healed){
-        const symbol=special?elements[region]:({jump:'✹',claw:'╱╱╱',sword:'⚔',slam:'💥',orb:'🔮',breath:'🔥',wing:'〰'})[style];
+        const symbol=b.enemyWeapon!==undefined?DQFront.weapons[b.enemyWeapon][1]:special?elements[region]:({jump:'✹',claw:'╱╱╱',sword:'⚔',slam:'💥',orb:'🔮',breath:'🔥',wing:'〰'})[style];
         trail(effect(arena,symbol,'turn-cast',tint),'translateX(75%) scale(.65)','translateX(-110%) scale(1.18)',225,245);
         if(special)trail(effect(foe,m.move,'turn-label','#ffdc91'),'translateY(2px)','translateY(-9px)',260,205);
       }
@@ -3706,7 +3901,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
     setTimeout(()=>URL.revokeObjectURL(url),30000);
   }
-  const modalNames=new Set(['dailyTitan','expedition','armory','petHub','petDetail','settings','wallet','customize','achievements','bestiary','scout','shopItem','item','upgradeInfo','kitInfo','rewardInfo',
+  const modalNames=new Set(['frontHub','dailyTitan','expedition','armory','petHub','petDetail','settings','wallet','customize','achievements','bestiary','scout','shopItem','item','upgradeInfo','kitInfo','rewardInfo',
     'editQuest','editReward','confirmDeleteQuest','confirmDeleteReward','changePin','resetPrompt']);
   const adminOnly=new Set(['editQuest','editReward','confirmDeleteQuest','confirmDeleteReward','changePin','resetPrompt','backup','priorBackup','restorePick','restoreApply','adminTab','adminContent','ledgerKind','useTicket']);
   const choices={shopKind:['character','pet','food','box'],kitSlot:['0','1','2','3','4'],questGroup:['daily','weekly','special'],shopSlot:['all',...D.slots.map(x=>x.id),'kit'],invSlot:['all',...D.slots.map(x=>x.id)],
@@ -3768,6 +3963,17 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
         const result=await change(act,{id});sound(result.success?'win':'fail');open('upgradeResult','',{result});return;
       }
       case 'lurePet':case 'explorePet':{const r=await change(act,{id});render();message(r.found?'야생 펫을 발견했어요!':'이번에는 발자국만 발견했어요.');return;}
+      case 'frontAction':case 'frontSlot':{
+        const path=(ui.modal?.id||'map/0').split('/'),world=Number(path[1]||0);
+        const festival=id==='festival',ev=DQFront.event(Date.now());
+        const r=await change(act,{id:festival?'mini/'+({2:1,3:4,5:6}[ev.type]):id,world,event:festival});
+        if(festival)open('frontHub','arcade/'+world);else render();if(r.note)message(r.note);return;
+      }
+      case 'frontBattle':case 'frontEvent':await change(act,{id:act==='frontEvent'?String(Number(id)*4):id});open('battle');return;
+      case 'frontWard':{
+        const r=await change(act);const el=document.querySelector('.arena');if(el){el.closest('[role=dialog]')?.querySelectorAll('button').forEach(button=>button.disabled=true);el.classList.add('ward-active');await new Promise(done=>setTimeout(done,500));}
+        if(r.kind==='battleEnd')open('battleResult','',{result:r});else open('battle','',{last:r});return;
+      }
       case 'dailyHit':{const r=await change(act);render();message('별잠 거인에게 '+r.hit+' 피해'+(state.dailyTitan.hp===0?' · 500 XP 획득!':''));return;}
       case 'xpSnack':await change(act,{id});render();message('간식 1개를 받았어요.');return;
       case 'tryCapture':{const r=await change(act,{id});if(r.success){sound('win');open('petDetail',id);}else{render();message('아직 조심스러워요. 간식을 주고 다시 시도하세요.');}return;}
@@ -3903,7 +4109,8 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     const actor=modalRoot.querySelector('.hero-side .companion-art')||modalRoot.querySelector('.hero-side');
     if(actor){const label=document.createElement('b');label.className='pet-regen-fx';label.textContent='💚 +'+amount;actor.append(label);setTimeout(()=>label.remove(),1300);}
   }
-  let shownDay=E.dateKey();setInterval(()=>{const today=E.dateKey();if(today!==shownDay){shownDay=today;if(ui.modal?.type==='dailyTitan')render();}},1000);
+  setInterval(()=>{if(ui.modal?.type==='frontHub'&&state)DQFrontView.clock(state);},100);
+  let shownDay=E.dateKey();setInterval(()=>{const today=E.dateKey();if(today!==shownDay){shownDay=today;if(['dailyTitan','battle','frontHub'].includes(ui.modal?.type)&&!busy)render();}},1000);
   setInterval(()=>{if(admin&&Date.now()-lastActivity>15*60*1000){admin=false;ui.modal=null;nav('home');message('부모님 관리를 잠갔어요.');}},30000);
   window.addEventListener('pageshow',e=>{if(e.persisted){admin=false;ui.tab='home';ui.modal=null;state=S.read();render();}});
   scheduleMidnight();render();
