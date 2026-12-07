@@ -55,6 +55,8 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
 
 .home-visit{position:relative;height:190px;border-radius:14px;overflow:hidden;background:linear-gradient(0deg,#19231975,transparent 55%),var(--scene) center/cover}.home-building{position:absolute;right:15%;bottom:14%;font-size:6rem;line-height:1}.home-owner{position:absolute;left:19%;bottom:3%;width:95px}.home-owner img,.home-owner svg{width:100%;height:auto}
 
+.arc-score{position:sticky;top:0;background:#202c36;color:#fff2d6;padding:10px;border-radius:12px;z-index:2}.home-visit{background:radial-gradient(ellipse at 77% 19%,#ffdfa9 0 8%,transparent 9%),linear-gradient(168deg,#edc190 0%,#bbb983 53%,#658158 54%,#385b42 100%)}.home-building.cabin{width:105px;height:70px;background:repeating-linear-gradient(#ad724a 0 9px,#895434 10px 13px);border-radius:4px;box-shadow:2px 6px 4px #39412e88}.cabin .roof{position:absolute;inset:-37px -13px auto;height:43px;background:#783e32;clip-path:polygon(0 100%,45% 0,60% 0,100% 100%)}.cabin .door{position:absolute;bottom:0;left:14%;width:25%;height:44px;border-radius:12px 12px 0 0;background:#593c31}.cabin .window{position:absolute;right:15%;top:25%;height:24px;width:24px;background:linear-gradient(90deg,transparent 44%,#754e33 45% 55%,transparent 56%),linear-gradient(transparent 44%,#754e33 45% 55%,transparent 56%),#ffe799;box-shadow:0 0 10px #ffd178}.cabin .chimney{position:absolute;top:-34px;right:18%;height:35px;width:14px;background:#875c4d}.cabin b{position:absolute;right:-15%;bottom:-10%;font-size:27px}.cabin-2,.cabin-3{transform:scale(1.08)}.cabin-4,.cabin-5{transform:scale(1.17)}
+
 </style>
   <style>.dq-map {
   color: #edf5f8;
@@ -791,14 +793,14 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
 </script>
 <script>
 (() => {
-  const names=['나무 보물상자','은 보물상자','황금 보물상자'],kinds=['다이아','XP','캐릭터 장비','펫 장비','펫 먹이'];
+  const names=['나무 보물상자','은 보물상자','황금 보물상자'],kinds=['추가 XP','XP','캐릭터 장비','펫 장비','펫 먹이'];
   const grades=[[75,20,4,1,0],[40,35,18,6,1],[10,25,35,22,8]];
   const defaults={enabled:true,reserve:0,daily:3,weekly:12,boxes:[3,5,10].map((price,i)=>({price,dia:[1,2,4][i],xp:[12,25,55][i],weights:[15,25,25,20,15]}))};
   const rules=s=>s.config.market||defaults,owned=(s,i)=>(s.boxLots||[]).filter(l=>l.i===i).reduce((n,l)=>n+l.n,0);
   const available=s=>Math.max(0,s.player.diamonds-rules(s).reserve);
   const ok=(v,msg)=>{if(!v)throw Error(msg||'보물상자 설정을 확인하세요.');};
   const int=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
-  function terms(t){ok(t&&int(t.price,1,99999)&&int(t.dia,0,t.price-1)&&int(t.xp,0,99999)&&Array.isArray(t.weights)&&t.weights.length===5&&t.weights.every(n=>int(n,0,100))&&t.weights.reduce((a,b)=>a+b,0)===100&&(!t.weights[0]||t.dia>0)&&(!t.weights[1]||t.xp>0),'확률 합계는 100%예요. 지급할 보상은 1 이상, 다이아 보상은 상자 가격 미만으로 설정하세요.');}
+  function terms(t){ok(t&&int(t.price,1,99999)&&int(t.dia,0,t.price-1)&&int(t.xp,0,99999)&&Array.isArray(t.weights)&&t.weights.length===5&&t.weights.every(n=>int(n,0,100))&&t.weights.reduce((a,b)=>a+b,0)===100&&(!t.weights[0]||t.dia>0)&&(!t.weights[1]||t.xp>0),'확률 합계는 100%예요. 지급할 보상은 1 이상, 추가 XP 수량은 상자 가격 미만으로 설정하세요.');}
   function validate(s){const r=rules(s);ok(typeof r.enabled==='boolean'&&int(r.reserve,0,1e12)&&int(r.daily,1,999)&&int(r.weekly,1,9999)&&Array.isArray(r.boxes)&&r.boxes.length===3);r.boxes.forEach(terms);
     if(s.boxLots!==undefined){ok(Array.isArray(s.boxLots));for(const l of s.boxLots){ok(int(l.i,0,2)&&int(l.n,1,1e9));terms(l.terms);}}
     if(s.boxUsage){for(const k of ['day','week'])ok(/^\d{4}-\d{2}-\d{2}$/.test(s.boxUsage[k])&&int(s.boxUsage[k+'Count'],0,1e9));}
@@ -830,16 +832,16 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     if(type==='feed'){const p=DQPets.stable(s).book[id],start=p.form,bond=p.bond;for(let j=0;j<n;j++)DQPets.handle(s,'petFeed',{id,food:rank},post,now);return {...result,evolved:p.form>start,tamed:bond<100&&p.bond===100,form:p.form};}
     if(type==='open'){
       const totals=new Map(),inc=(name,count,rank,icon,slot)=>{const k=name+'|'+rank;const row=totals.get(k)||{name,count:0,rank,icon,slot};row.count+=count;totals.set(k,row);};
-      let rest=n,dia=0,xp=0;
+      let rest=n,xp=0;
       for(const l of s.boxLots){if(!rest||l.i!==i)continue;const take=Math.min(rest,l.n);rest-=take;l.n-=take;
         for(let j=0;j<take;j++){const t=l.terms,k=roll(t.weights,rng);
-          if(k===0){dia+=t.dia;inc('다이아',t.dia,0,'💎');}
+          if(k===0){xp+=t.dia;inc('추가 XP',t.dia,0,'✦');}
           else if(k===1){xp+=t.xp;inc('경험치',t.xp,0,'✦');}
           else if(k===2){const rank=roll(grades[i],rng),pool=s.config.gear.filter(g=>g.rank===rank),g=pool[Math.floor(rng()*pool.length)];addItem(s,g.id);inc(g.name,1,rank,'⚔',g.slot);}
           else if(k===3){const rank=roll(grades[i],rng),slot=Math.floor(rng()*5),v=slot===2?DQSpecial.add(s,2,0,'drop',Object.keys(DQSpecial.elements)[Math.floor(rng()*6)]):DQSpecial.add(s,slot,rank);inc(DQSpecial.title(v),1,v.rank,slot===2?DQSpecial.elements[v.element][0]:'🐾');}
           else{const ix=Math.floor(rng()*5);(s.companions??={book:{},food:[0,0,0,0,0],active:''}).food[ix]++;inc(DQPets.rules(s).foods[ix].name,1,0,'🍪');}
         }}
-      s.boxLots=s.boxLots.filter(l=>l.n);if(dia||xp)post(s,dia,xp,xp,'보물상자 '+n+'개 개봉',now);
+      s.boxLots=s.boxLots.filter(l=>l.n);if(xp)post(s,0,xp,xp,'보물상자 '+n+'개 개봉',now);
       return {...result,rows:[...totals.values()]};
     }
     post(s,q.unit==='다이아'?-q.price*n:0,0,q.unit==='XP'?-q.price*n:0,q.name+' ×'+n+' 구매',now);
@@ -934,7 +936,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     ['행운','🍀',6,'미니게임 희귀 보상 확률 10% → 20%'],['보호막','🔰',8,'하루 한 번 양쪽 피해 없이 적 공격 무효화'],
     ['경험치','📖',6,'전투·미니게임 XP +10%'],['별빛 유리','🌠',0],['계절 등불','🏮',0]
   ];
-  const houses=['작은 오두막','고급 주택','대저택','왕궁','천상의 궁전','우주 기지'];
+  const houses=['작은 통나무집','꽃마당 오두막','숲속 다락집','벽난로 산장','넓은 목조 산장','햇살 가득한 가족 산장'];
   const games=['장애물 달리기','보물찾기','낚시','몬스터 디펜스','미로 탈출','광물 채굴','보스 타임어택','활쏘기 대회'];
   const empty=()=>({cleared:0,homes:{},stock:{},arms:{0:true},slots:[0],selected:0,guard:0,life:0,missions:{},events:{}});
   const read=s=>s.frontier||empty();
@@ -966,6 +968,11 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     }
     s.battle=null;return {kind:'battleEnd',win,monster:b.monster,xpAward:xp,round:b.round,lost:[],penalty:0,drop,unlock,goldAward:0};
   }
+  function score(r){return (r.n===4?Math.max(0,...r.visited.map(pos=>Math.floor(pos/4)+pos%4)):r.step)*10;}
+  function endGame(f,status,xp=0,loot=''){
+    const r=f.run;f.lastGame={n:r.n,status,score:score(r),xp,loot};delete f.run;
+    return {note:status+' · '+f.lastGame.score+'점 · '+xp+' XP'+loot};
+  }
   function handle(s,a,post,now,rand){
     const f=s.frontier??=empty(),[cmd,raw,other]=String(a.id).split('/'),n=Number(raw),w=Number(a.world??0),world=worlds[w];
     check(world&&Number.isInteger(w)&&w*4<=f.cleared);const h=f.homes[w],e=event(now);
@@ -988,17 +995,17 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     else if(cmd==='select'){check(Number.isInteger(n)&&n>=0&&n<20&&f.arms[n]);f.selected=n;}
     else if(cmd==='mission'){check(f.cleared>=(w+1)*4&&!f.missions[w]);f.missions[w]=true;add(f.stock,13);f.arms[9+w]=true;return reward(s,f,post,now,30,1,world[0]+' 의뢰');}
     else if(cmd==='local'){check(!f.arms[9+w]);pay(7+w,world[6]+' 무기');f.arms[9+w]=true;}
-    else if(cmd==='mini'){check(games[n]);if(a.event)check(!f.events[e.day]&&n===({2:1,3:4,5:6}[e.type]),'오늘의 이벤트를 확인하세요.');f.run={n,start:now,step:0,seed:Math.floor(rand()*0xffffff),pos:0,visited:[],event:a.event===true?e.day:''};}
+    else if(cmd==='mini'){check(games[n]&&!f.run,'진행 중인 게임을 먼저 종료하세요.');if(a.event)check(!f.events[e.day]&&n===({2:1,3:4,5:6}[e.type]),'오늘의 이벤트를 확인하세요.');f.run={n,start:now,step:0,seed:Math.floor(rand()*0xffffff),pos:0,visited:[],event:a.event===true?e.day:''};}
     else if(cmd==='play'){const r=f.run;check(r&&raw!==''&&Number.isInteger(n));const puzzle=challenge(r,now);
-      if(r.n===4){check(puzzle.moves.includes(n));r.pos=n;if(n!==15)return {};}
-      else{if(!puzzle.answers.includes(n)||puzzle.late){delete f.run;return {note:'다시 도전해 보세요.'};}r.visited.push(n);r.step++;if(r.step<puzzle.goal)return {};}
-      delete f.run;
-      if(r.n===2){const prize=reward(s,f,post,now,8,0,games[2]);return {fishing:true,xp:prize.xp,note:'낚시 성공! '+prize.xp+' XP'};}
-      const prize=reward(s,f,post,now,8,1,games[r.n]);let loot='';
+      if(r.n===4){check(puzzle.moves.includes(n));r.pos=n;r.visited.push(n);if(n!==15)return {};}
+      else{if(!puzzle.answers.includes(n)||puzzle.late){return endGame(f,puzzle.late?'시간 종료':'실패');}r.visited.push(n);r.step++;if(r.step<puzzle.goal)return {};}
+      if(r.n===2){const prize=reward(s,f,post,now,8,0,games[2]);return {...endGame(f,'성공',prize.xp),fishing:true,xp:prize.xp};}
+      const prize=reward(s,f,post,now,8,0,games[r.n]);let loot='';
       if(rand()<(has(s,10)?.2:.1)){add(f.stock,13);const relic=9+w;f.arms[relic]=true;loot=' · 별빛 유리 · '+weapon(relic).name;}
       if(r.event===e.day&&!f.events[e.day]){f.events[e.day]=true;add(f.stock,14);loot+=' · '+e.season+' 등불';if(e.type===5){f.arms[19]=true;loot+=' · 축제 지팡이';}}
-      return {note:'성공! '+prize.xp+' XP · 다이아 '+prize.dia+'개'+loot};}
-    else if(cmd==='quit')delete f.run;
+      return endGame(f,'성공',prize.xp,loot);}
+    else if(cmd==='quit'){check(f.run);return endGame(f,'중도 종료');}
+    else if(cmd==='timeout'){check(f.run&&f.run.start===Number(raw)&&challenge(f.run,now).late);return endGame(f,'시간 종료');}
     else throw Error('알 수 없는 행동이에요.');return {};
   }
   function weapon(id){const base=id<9?id:id===19?6:1+(id-9)%7;return {base,data:weapons[base],name:id<9?weapons[id][0]:id===19?'축제 지팡이':worlds[id-9][6]+' '+weapons[base][0]};}
@@ -1015,7 +1022,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     if(r.n===7){p.prompt='조준점이 중앙에 올 때 발사하세요';p.labels=['🏹 발사'];p.answers=phase===2?[0]:[];p.goal=2;}
     return {...p,phase};
   }
-  globalThis.DQFront={worlds,weapons,blocks,houses,games,read,has,event,festivals,encounter,finish,handle,weapon,challenge};
+  globalThis.DQFront={worlds,weapons,blocks,houses,games,read,has,event,festivals,encounter,finish,handle,weapon,challenge,score};
   if(typeof module!=='undefined')module.exports=globalThis.DQFront;
 })();
 
@@ -1059,7 +1066,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       inventory:[],equipped:Object.fromEntries(D.slots.map(x=>[x.id,null])),kits:0,
       questLog:[],orders:[],tickets:[],uses:[],ledger:[],kills:{},
       metrics:{quests:0,earned:0,items:0,upgrades:0},battle:null,muted:false};
-    if(mode==='test') post(s,60,200,200,'연습 모드 시작 재화',now);
+    if(mode==='test') post(s,0,200,200,'연습 모드 시작 XP',now);
     return s;
   }
   function post(s,diamonds,total,free,reason,now){
@@ -1448,7 +1455,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       }
       case 'adjust':{
         const d=integer(a.diamonds,-cap),total=integer(a.total,-cap),free=integer(a.free,-cap);
-        check(d||total||free,'변경할 수치를 입력해 주세요.');post(s,d,total,free,label(a.reason,60),now);break;
+        check(d<=0,'다이아는 퀘스트 보상으로 획득해요.');check(d||total||free,'변경할 수치를 입력해 주세요.');post(s,d,total,free,label(a.reason,60),now);break;
       }
       case 'saveQuest':{
         const q=a.id?find(c.missions,a.id):{id:uid(s,'mission'),icon:'scroll'};
@@ -3205,7 +3212,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
      return '<article class="chest-card"><span class="chest-icon">'+icons[i]+'</span><div><h3>'+name+'</h3><small>보유 '+count+'개</small></div>'+
      (inventory?btn('marketPick','개봉 수량 선택','btn soft','open/'+i,!r.enabled):
        btn('marketPick',t.price+' 다이아 · 구매','btn primary','box/'+i,!r.enabled)+
-       '<details><summary>획득 가능한 보상과 확률</summary>'+M.kinds.map((k,j)=>info(k+(j===0?' '+t.dia+'개':j===1?' '+t.xp+' XP':''),t.weights[j]+'%')).join('')+
+       '<details><summary>획득 가능한 보상과 확률</summary>'+M.kinds.map((k,j)=>info(k+(j===0?' '+t.dia+' XP':j===1?' '+t.xp+' XP':''),t.weights[j]+'%')).join('')+
        info('발톱을 제외한 장비의 등급 확률',DQData.ranks.map((n,j)=>n+' '+M.grades[i][j]+'%').join(' · '))+
        '<p class="hint">같은 등급의 캐릭터 장비, 펫 장비 다섯 부위, 먹이 다섯 종류는 각각 균등하게 선택돼요. 상자마다 한 가지 보상을 받아요.</p></details>')+'</article>';}).join('')+
      (inventory&&!s.boxLots?.length?'<p class="hint">구매한 상자가 이곳에 보관돼요.</p>':'')+'</section>';
@@ -3223,7 +3230,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     (skip?'':'<div class="box-stage"><span class="box-lid"></span><span class="box-base">◆</span>'+(rank>=3?'<b class="box-stars">✧　✦　✧</b>':'')+'</div>'+btn('skipBox','연출 건너뛰기','text-btn'))+
     '<h3>'+esc(r.name)+' '+r.n+'개</h3><div class="box-prizes">'+r.rows.map(row=>'<div class="pet-row">'+(row.slot?DQArt.item(row.slot,row.rank):'<span class="chest-icon">'+row.icon+'</span>')+'<strong>'+esc(row.name)+'</strong><span>× '+row.count+'</span></div>').join('')+'</div></section>'+btn('close','확인','btn primary full')];}
  function settings(s){const r=M.rules(s);return '<form class="panel content-panel" data-form="marketRules"><h2>보물상자와 생활 보상 보호</h2>'+select('enabled','보물상자 사용',[['yes','활성화'],['no','비활성화']],r.enabled?'yes':'no')+numberField('reserve','생활 보상용 보호 다이아',r.reserve,0,1e12)+
-    '<p class="hint">보호액은 게임 구매와 패배 차감에서 제외돼요. 실제 보상 교환에는 사용할 수 있어요.</p>'+numberField('daily','세 종류 합산 일일 구매 한도',r.daily,1,999)+numberField('weekly','주간 구매 한도',r.weekly,1,9999)+r.boxes.map((t,i)=>'<details><summary>'+M.names[i]+'</summary>'+numberField('price'+i,'구매 가격',t.price,1,99999)+numberField('dia'+i,'다이아 보상 (구매 가격 미만)',t.dia,0,99998)+numberField('xp'+i,'경험치 보상',t.xp,0,99999)+M.kinds.map((k,j)=>numberField('w'+i+j,k+' 확률 (%)',t.weights[j],0,100)).join('')+'</details>').join('')+
+    '<p class="hint">보호액은 게임 구매와 패배 차감에서 제외돼요. 실제 보상 교환에는 사용할 수 있어요.</p>'+numberField('daily','세 종류 합산 일일 구매 한도',r.daily,1,999)+numberField('weekly','주간 구매 한도',r.weekly,1,9999)+r.boxes.map((t,i)=>'<details><summary>'+M.names[i]+'</summary>'+numberField('price'+i,'구매 가격',t.price,1,99999)+numberField('dia'+i,'추가 XP 수량 (구매 가격 미만)',t.dia,0,99998)+numberField('xp'+i,'경험치 보상',t.xp,0,99999)+M.kinds.map((k,j)=>numberField('w'+i+j,k+' 확률 (%)',t.weights[j],0,100)).join('')+'</details>').join('')+
     '<p class="hint">확률을 0으로 두면 해당 보상은 제외돼요. 상자별 합계는 100%여야 하며, 이미 구매한 상자는 구매 당시 조건을 유지해요.</p><button class="btn primary">설정 저장</button></form>';}
  globalThis.DQMarketView={boxList,preview,order,results,settings};
 })();
@@ -3451,7 +3458,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
   function funds(s){
     return panel('재화 조정','gem',info('공통 다이아 잔액',diamond(s.player.diamonds))+info('누적 / 사용 가능 XP',fmt(s.player.totalXp)+' / '+fmt(s.player.freeXp))+
       form('adjust',`<p class="hint">지급량은 양수, 차감량은 음수로 입력하세요. XP를 지급할 때는 두 XP 칸에 같은 값을 입력하세요.</p>
-      <div class="form-grid">${numberField('diamonds','다이아 증감',0,-999999,999999)}${numberField('total','누적 XP 증감',0,-999999,999999)}${numberField('free','사용 가능 XP 증감',0,-999999,999999)}</div>${field('reason','조정 사유','부모님 지급',{attrs:'maxlength="60"'})}`,'조정 적용'));
+      <div class="form-grid">${numberField('diamonds','다이아 차감',0,-999999,0)}${numberField('total','누적 XP 증감',0,-999999,999999)}${numberField('free','사용 가능 XP 증감',0,-999999,999999)}</div>${field('reason','조정 사유','부모님 지급',{attrs:'maxlength="60"'})}`,'조정 적용'));
   }
   function ruleForm(s){
     const r=s.config.rules, names=[['maxDurability','신규 장비 기본 내구도',1],['wear','전투 1회당 내구도 감소',0],['chance','강화 성공 확률(%)',0,100],['kitPrice','정비 키트 가격(다이아)',0],['kitRepair','키트 1개의 회복량',1]];
@@ -3547,7 +3554,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
      const places=Object.keys(f.homes);
      body+=places.map(k=>go('visit',F.worlds[k][0]+' 집',k)).join('');
      body+='<div class="home-visit scene-'+DQData.stages[[0,1,5,3,2,14,13,16,11,19][w]].id+'">'+
-       (home?'<span class="home-building">'+['🛖','🏡','🏛️','🏰','🕌','🛰️'][home.type]+'</span>':'')+
+       (home?'<span class="home-building cabin cabin-'+home.type+'"><i class="chimney"></i><i class="roof"></i><i class="door"></i><i class="window"></i><b>'+['🌱','🌷','🍄','🪵','🌲','🌻'][home.type]+'</b></span>':'')+
        '<span class="home-owner">'+DQArt.hero(V.heroProps())+'</span></div>';
      body+=home?info(world[0],F.houses[home.type])+go('house','집 꾸미기'):info(world[0],'아직 이곳에 집이 없어요.');
      body+=go('housingShop','집 추가하기');
@@ -3573,9 +3580,13 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
      else body+=clock.type<2?btn('frontEvent','이벤트 몬스터 도전','btn gold',String(w),f.events[clock.day]):doIt('festival','이벤트 미니게임 시작',f.events[clock.day]);
    }
    if(page==='arcade'){
-     if(!f.run)body+=F.games.map((n,i)=>doIt('mini/'+i,n)).join('');
-     else{const r=f.run,p=F.challenge(r,Date.now());body+=info(F.games[r.n],p.prompt)+'<div class="front-meter" data-front-clock></div><div class="front-grid" style="--cols:'+(r.n===4?4:3)+'">'+p.labels.map((t,i)=>doIt('play/'+i,t,p.moves&&!p.moves.includes(i))).join('')+'</div>'+doIt('quit','그만하기');}
-     if(f.run?.n===2)body+='<p>낚시 보상 · 경험치</p>';else body+='<p>새 콘텐츠 보상 합계는 하루 최대 다이아 1개와 100 XP예요.</p>';
+     if(!f.run){
+       const last=f.lastGame;
+       if(last)body+='<section class="arc-score" aria-label="최근 결과"><strong>'+F.games[last.n]+' · 종료 ('+last.status+')</strong>'+info('최종 점수',last.score+'점')+info('받은 보상',last.xp+' XP'+last.loot)+'</section>';
+       body+='<p>시작 대기 · 시작 점수 0점 · 성공 시 기본 8 XP (일일 한도 적용)</p>'+F.games.map((n,i)=>doIt('mini/'+i,n+' 시작')).join('');
+     }else{const r=f.run,p=F.challenge(r,Date.now());
+       body+='<section class="arc-score"><strong>'+F.games[r.n]+' · 진행 중</strong>'+info('현재 점수',F.score(r)+'점')+info('성공 보상',Math.min(Math.ceil(8*(F.has(s,12)?1.1:1)),100-(f.pay?.day===clock.day?f.pay.xp:0))+' XP'+(r.n===2?'':' · 희귀 보상 기회'))+doIt('quit','게임 종료')+'</section>'+info('목표',p.prompt)+'<div class="front-meter" data-front-clock></div><div class="front-grid" style="--cols:'+(r.n===4?4:3)+'">'+p.labels.map((t,i)=>doIt('play/'+i,t,p.moves&&!p.moves.includes(i))).join('')+'</div>';
+     }
    }
    return [world[1]+' '+world[0],'<section class="front-panel" style="--realm:'+world[2]+'">'+body+'</section>'];
  }
@@ -3995,7 +4006,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
         const path=(ui.modal?.id||'map/0').split('/'),world=Number(path[1]||0);
         const festival=id==='festival',ev=DQFront.event(Date.now());
         const r=await change(act,{id:festival?'mini/'+({2:1,3:4,5:6}[ev.type]):id,world,event:festival});
-        if(r.fishing){open('fishingResult','',{xp:r.xp,world});return;}
+
         if(id.startsWith('move/')){open('frontHub','house/'+world+'/'+path[2]+'/move');return;}
         if(id.startsWith('home/')&&path[0]==='housingShop'){open('frontHub','visit/'+world);return;}
         if(festival)open('frontHub','arcade/'+world);else render();if(r.note)message(r.note);return;
@@ -4140,7 +4151,12 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     const actor=modalRoot.querySelector('.hero-side .companion-art')||modalRoot.querySelector('.hero-side');
     if(actor){const label=document.createElement('b');label.className='pet-regen-fx';label.textContent='💚 +'+amount;actor.append(label);setTimeout(()=>label.remove(),1300);}
   }
-  setInterval(()=>{if(ui.modal?.type==='frontHub'&&state)DQFrontView.clock(state);},100);
+  setInterval(async()=>{
+    if(ui.modal?.type!=='frontHub'||!state)return;
+    DQFrontView.clock(state);
+    const run=state.frontier?.run;if(busy||!run||!DQFront.challenge(run,Date.now()).late)return;
+    busy=true;try{await change('frontAction',{id:'timeout/'+run.start});render();}catch{state=S.read();render();}finally{busy=false;}
+  },100);
   let shownDay=E.dateKey();setInterval(()=>{const today=E.dateKey();if(today!==shownDay){shownDay=today;if(['dailyTitan','battle','frontHub'].includes(ui.modal?.type)&&!busy)render();}},1000);
   setInterval(()=>{if(admin&&Date.now()-lastActivity>15*60*1000){admin=false;ui.modal=null;nav('home');message('부모님 관리를 잠갔어요.');}},30000);
   window.addEventListener('pageshow',e=>{if(e.persisted){admin=false;ui.tab='home';ui.modal=null;state=S.read();render();}});
