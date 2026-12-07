@@ -53,6 +53,8 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
 
 .front-landscape{margin:12px 0;min-height:100px;display:flex;align-items:flex-end;padding:14px;border-radius:12px;background:linear-gradient(0deg,#111c,transparent),var(--scene) center/cover}.front-landscape strong{color:#fff;font-size:1.25rem}
 
+.home-visit{position:relative;height:190px;border-radius:14px;overflow:hidden;background:linear-gradient(0deg,#19231975,transparent 55%),var(--scene) center/cover}.home-building{position:absolute;right:15%;bottom:14%;font-size:6rem;line-height:1}.home-owner{position:absolute;left:19%;bottom:3%;width:95px}.home-owner img,.home-owner svg{width:100%;height:auto}
+
 </style>
   <style>.dq-map {
   color: #edf5f8;
@@ -971,6 +973,11 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     if(cmd==='home'){check(houses[n]&&(!h||n>h.type));pay([8,15,24,36,50,65][n],houses[n]);f.homes[w]={type:n,floors:h?.floors||1,width:Math.max(h?.width||0,3+n),tiles:h?.tiles||{}};}
     else if(cmd==='floor'||cmd==='expand'){check(h&&(cmd==='floor'?h.floors<5:h.width<10));pay(4,'집 확장');if(cmd==='floor')h.floors++;else h.width++;}
     else if(cmd==='block'){check(blocks[n]?.[2]>0);pay(blocks[n][2],blocks[n][0]);add(f.stock,n);}
+    else if(cmd==='move'){
+      const inside=key=>/^\d+\.\d+\.\d+$/.test(key)&&key.split('.').map(Number).every((v,i)=>v<(i?h.width:h.floors));
+      check(h&&inside(raw)&&inside(other)&&h.tiles[raw]!==undefined&&h.tiles[other]===undefined,'놓인 가구와 빈 칸을 선택하세요.');
+      h.tiles[other]=h.tiles[raw];delete h.tiles[raw];
+    }
     else if(cmd==='tile'){const [z,y,x]=raw.split('.').map(Number);check(h&&[z,y,x].every(Number.isInteger)&&z>=0&&z<h.floors&&y>=0&&y<h.width&&x>=0&&x<h.width);const k=Number(other),old=h.tiles[raw];
       if(k===-1){check(old!==undefined);add(f.stock,old);delete h.tiles[raw];}else{check(blocks[k]&&f.stock[k]>0&&old===undefined,'빈 칸과 보유 블록을 확인하세요.');f.stock[k]--;h.tiles[raw]=k;}}
     else if(cmd==='arm'){check(n>=1&&n<=8&&Number.isInteger(n)&&(!f.arms[n]||n===8));pay(n===8?5:4+n,'무기 상점');f.arms[n]=true;if(n===8){f.guard=Math.max(1,f.guard);f.life=12+4*f.guard;}if(f.slots.length<4&&!f.slots.includes(n))f.slots.push(n);}
@@ -978,14 +985,16 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     else if(cmd==='potion'){pay(1,'여행 물약');f.potions=(f.potions||0)+1;}
     else if(cmd==='drink'){check(s.battle&&f.potions>0&&s.battle.heroHp<s.battle.player.hp,'체력과 보유 물약을 확인하세요.');f.potions--;s.battle.heroHp=Math.min(s.battle.player.hp,s.battle.heroHp+20);}
     else if(cmd==='register'){check(f.arms[n]||(n===20&&f.potions>0)||(n===21&&has(s,11)));if(f.slots.includes(n)){check(n>=20||f.slots.some(k=>k!==n&&k<20),'무기 한 종류는 남겨 주세요.');f.slots=f.slots.filter(k=>k!==n);if(f.selected===n)f.selected=f.slots.find(k=>k<20);}else{check(f.slots.length<4,'먼저 슬롯 한 칸을 비워 주세요.');f.slots.push(n);}}
-    else if(cmd==='select'){check(n<20&&f.slots.includes(n));f.selected=n;}
+    else if(cmd==='select'){check(Number.isInteger(n)&&n>=0&&n<20&&f.arms[n]);f.selected=n;}
     else if(cmd==='mission'){check(f.cleared>=(w+1)*4&&!f.missions[w]);f.missions[w]=true;add(f.stock,13);f.arms[9+w]=true;return reward(s,f,post,now,30,1,world[0]+' 의뢰');}
     else if(cmd==='local'){check(!f.arms[9+w]);pay(7+w,world[6]+' 무기');f.arms[9+w]=true;}
     else if(cmd==='mini'){check(games[n]);if(a.event)check(!f.events[e.day]&&n===({2:1,3:4,5:6}[e.type]),'오늘의 이벤트를 확인하세요.');f.run={n,start:now,step:0,seed:Math.floor(rand()*0xffffff),pos:0,visited:[],event:a.event===true?e.day:''};}
     else if(cmd==='play'){const r=f.run;check(r&&raw!==''&&Number.isInteger(n));const puzzle=challenge(r,now);
       if(r.n===4){check(puzzle.moves.includes(n));r.pos=n;if(n!==15)return {};}
       else{if(!puzzle.answers.includes(n)||puzzle.late){delete f.run;return {note:'다시 도전해 보세요.'};}r.visited.push(n);r.step++;if(r.step<puzzle.goal)return {};}
-      delete f.run;const prize=reward(s,f,post,now,8,1,games[r.n]);let loot='';
+      delete f.run;
+      if(r.n===2){const prize=reward(s,f,post,now,8,0,games[2]);return {fishing:true,xp:prize.xp,note:'낚시 성공! '+prize.xp+' XP'};}
+      const prize=reward(s,f,post,now,8,1,games[r.n]);let loot='';
       if(rand()<(has(s,10)?.2:.1)){add(f.stock,13);const relic=9+w;f.arms[relic]=true;loot=' · 별빛 유리 · '+weapon(relic).name;}
       if(r.event===e.day&&!f.events[e.day]){f.events[e.day]=true;add(f.stock,14);loot+=' · '+e.season+' 등불';if(e.type===5){f.arms[19]=true;loot+=' · 축제 지팡이';}}
       return {note:'성공! '+prize.xp+' XP · 다이아 '+prize.dia+'개'+loot};}
@@ -3125,7 +3134,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
   function adventure(){
     const stage=D.stages.find(st=>st.id===u.stage)||D.stages[0],monsters=s.config.monsters.filter(m=>m.stage===stage.id);
     return `${titleBlock('모험 지도','몬스터를 순서대로 처치하고 보스에게 도전하세요.',btn('bestiary',I('book')+' 도감','btn soft'))}
-      ${btn('expedition','펫 잡기 모험','btn soft')} ${btn('frontHub','세계 탐험 · 집 · 미니게임','btn primary','map/0')} ${btn('dailyTitan','별잠 거인 · 일일 도전','btn gold')} ${info('모험 골드',fmt(s.gold||0)+' G')}<p class="hint">1–6 초보자의 숲 · 7–12 철의 광산 · 13–18 마법의 왕국 · 19–24 영웅의 전장 · 25–30 드래곤의 섬</p>${DQMap.render(D.stages,stage,Object.fromEntries(D.stages.map(st=>{
+      ${btn('expedition','펫 잡기 모험','btn soft')} ${btn('visitHouse','집','btn soft')} ${btn('frontHub','세계 탐험 · 집 · 미니게임','btn primary','map/0')} ${btn('dailyTitan','별잠 거인 · 일일 도전','btn gold')} ${info('모험 골드',fmt(s.gold||0)+' G')}<p class="hint">1–6 초보자의 숲 · 7–12 철의 광산 · 13–18 마법의 왕국 · 19–24 영웅의 전장 · 25–30 드래곤의 섬</p>${DQMap.render(D.stages,stage,Object.fromEntries(D.stages.map(st=>{
         const group=s.config.monsters.filter(m=>m.stage===st.id),cleared=!!s.kills[group.at(-1).id];
         return [st.id,{cleared,open:E.available(s,group[0]),current:!cleared&&E.nextMonster(s).stage===st.id,kills:group.filter(m=>s.kills[m.id]).length,total:group.length}];
       })))}
@@ -3522,17 +3531,30 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
    const [page='map',raw='0',floor='0',tool='-1']=String(m.id||'map/0').split('/'),w=Number(raw),f=F.read(s),world=F.worlds[w]||F.worlds[0],home=f.homes[w],clock=F.event(Date.now());
    const go=(p,label,id=w)=>btn('frontHub',label,'btn soft',p+'/'+id);
    const doIt=(key,label,locked=false)=>btn('frontAction',label,'btn soft',key,locked);
-   let body='<nav class="front-nav">'+[['map','세계 지도'],['arcade','미니게임'],['events','이벤트'],['house','내 집'],['shop','세계 상점']].map(([p,l])=>go(p,l)).join('')+'</nav>';
+   let body='<nav class="front-nav">'+[['map','세계 지도'],['arcade','미니게임'],['events','이벤트'],['visit','내 집'],['shop','세계 상점']].map(([p,l])=>go(p,l)).join('')+'</nav>';
    if(page==='map'){
      body+='<div class="front-worlds">'+F.worlds.map(([name,icon,color],i)=>btn('frontHub',icon+' '+name+(f.cleared>=4*i+4?' ✓':f.cleared<4*i?' 🔒':''),'btn '+(w===i?'primary':'soft'),'map/'+i,f.cleared<i*4)).join('')+'</div>';
      body+='<div class="front-landscape scene-'+DQData.stages[[0,1,5,3,2,14,13,16,11,19][w]].id+'"><strong>'+world[1]+' '+world[0]+'</strong></div>'+info('세계 탐험',f.cleared+' / 40')+[0,1,2,3].map(j=>btn('frontBattle',world[3+Math.floor(j/2)]+' · '+(j===3?'보스 '+world[5]:(j+1)+'단계'),'btn gold',String(4*w+j),4*w+j>f.cleared)).join('');
      body+=info(world[0]+' 의뢰',world[5]+' 격파 · '+world[6]+' 무기와 별빛 유리')+doIt('mission','의뢰 보상 받기',f.cleared<4*w+4||f.missions[w]);
    }
-   if(page==='shop'){
+   if(page==='shop'){body+=go('housingShop','집 구매 상점');
      body+=info(world[0]+' 특산 장비',F.weapon(9+w).name)+doIt('local','구매 · '+(7+w)+' 💎',f.arms[9+w]);
      body+=F.weapons.slice(1).map(([n,i,,,desc],k)=>'<article>'+info(i+' '+n,desc)+doIt('arm/'+(k+1),k===7&&f.guard?'방패 교체 · 5 💎':'구매 · '+(k===7?5:5+k)+' 💎',k!==7&&f.arms[k+1])+'</article>').join('');
      if(f.guard)body+=info('방패 '+f.guard+'등급','내구도 '+f.life+' · 감소율 '+(20+10*f.guard)+'%')+doIt('upgrade','방패 강화 · '+(3+f.guard)+' 💎',f.guard===5);
      body+=doIt('potion','🧪 여행 물약 · 체력 20 회복 · 1 💎')+slots(s);
+   }
+   if(page==='visit'){
+     const places=Object.keys(f.homes);
+     body+=places.map(k=>go('visit',F.worlds[k][0]+' 집',k)).join('');
+     body+='<div class="home-visit scene-'+DQData.stages[[0,1,5,3,2,14,13,16,11,19][w]].id+'">'+
+       (home?'<span class="home-building">'+['🛖','🏡','🏛️','🏰','🕌','🛰️'][home.type]+'</span>':'')+
+       '<span class="home-owner">'+DQArt.hero(V.heroProps())+'</span></div>';
+     body+=home?info(world[0],F.houses[home.type])+go('house','집 꾸미기'):info(world[0],'아직 이곳에 집이 없어요.');
+     body+=go('housingShop','집 추가하기');
+   }
+   if(page==='housingShop'){
+     body+='<h3>집 구매 상점</h3>'+F.worlds.map(([name],i)=>btn('frontHub',name,'btn '+(i===w?'primary':'soft'),'housingShop/'+i,i*4>f.cleared)).join('')+info('구매 위치',world[0]);
+     body+=F.houses.map((n,i)=>doIt('home/'+i,n+' · '+[8,15,24,36,50,65][i]+' 💎',home&&home.type>=i)).join('');
    }
    if(page==='house'){
      body+=info(world[0],home?F.houses[home.type]+' · '+home.width+' × '+home.width+' · '+home.floors+'층':'집을 선택하세요');
@@ -3540,9 +3562,9 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
      if(home){body+=doIt('expand','면적 확장 · 4 💎',home.width>=10)+doIt('floor','층 추가 · 4 💎',home.floors>=5);
        const z=Math.min(Number(floor),home.floors-1);
        body+='<h3>건축 상점</h3>'+F.blocks.map(([name,icon,cost,desc],i)=>cost?doIt('block/'+i,icon+' '+name+' · '+(desc||'장식')+' · '+cost+' 💎'): '').join('');
-       body+='<h3>설치할 블록과 위치</h3>'+Array.from({length:home.floors},(_,i)=>btn('frontHub',(i+1)+'층','btn '+(z===i?'primary':'soft'),'house/'+w+'/'+i+'/'+tool)).join('')+
+       body+=go('visit','집 앞 방문')+btn('frontHub','가구 이동','btn soft','house/'+w+'/'+z+'/move')+((tool==='move'||tool.startsWith('from:'))?'<p>'+ (tool==='move'?'옮길 가구를 눌러 주세요.':'옮겨 놓을 빈 칸을 눌러 주세요.')+'</p>':'')+'<h3>설치할 블록과 위치</h3>'+Array.from({length:home.floors},(_,i)=>btn('frontHub',(i+1)+'층','btn '+(z===i?'primary':'soft'),'house/'+w+'/'+i+'/'+tool)).join('')+
          [-1,...Object.keys(f.stock).map(Number).filter(i=>f.stock[i]>0)].map(i=>btn('frontHub',i===-1?'회수':F.blocks[i][1]+' ×'+f.stock[i],'btn '+(Number(tool)===i?'primary':'soft'),'house/'+w+'/'+z+'/'+i)).join('')+
-         '<div class="front-grid" style="--cols:'+home.width+'">'+Array.from({length:home.width**2},(_,i)=>{const pos=[z,Math.floor(i/home.width),i%home.width].join('.'),k=home.tiles[pos];return doIt('tile/'+pos+'/'+tool,F.blocks[k]?.[1]||'·',Number(tool)===-1?k===undefined:k!==undefined||!f.stock[tool]);}).join('')+'</div>';
+         '<div class="front-grid" style="--cols:'+home.width+'">'+Array.from({length:home.width**2},(_,i)=>{const pos=[z,Math.floor(i/home.width),i%home.width].join('.'),k=home.tiles[pos];if(tool==='move')return btn('frontHub',F.blocks[k]?.[1]||'·','btn soft','house/'+w+'/'+z+'/from:'+pos,k===undefined);if(tool.startsWith('from:'))return doIt('move/'+tool.slice(5)+'/'+pos,F.blocks[k]?.[1]||'·',k!==undefined);return doIt('tile/'+pos+'/'+tool,F.blocks[k]?.[1]||'·',Number(tool)===-1?k===undefined:k!==undefined||!f.stock[tool]);}).join('')+'</div>';
      }
    }
    if(page==='events'){
@@ -3553,14 +3575,15 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
    if(page==='arcade'){
      if(!f.run)body+=F.games.map((n,i)=>doIt('mini/'+i,n)).join('');
      else{const r=f.run,p=F.challenge(r,Date.now());body+=info(F.games[r.n],p.prompt)+'<div class="front-meter" data-front-clock></div><div class="front-grid" style="--cols:'+(r.n===4?4:3)+'">'+p.labels.map((t,i)=>doIt('play/'+i,t,p.moves&&!p.moves.includes(i))).join('')+'</div>'+doIt('quit','그만하기');}
-     body+='<p>새 콘텐츠 보상 합계는 하루 최대 다이아 1개와 100 XP예요.</p>';
+     if(f.run?.n===2)body+='<p>낚시 보상 · 경험치</p>';else body+='<p>새 콘텐츠 보상 합계는 하루 최대 다이아 1개와 100 XP예요.</p>';
    }
    return [world[1]+' '+world[0],'<section class="front-panel" style="--realm:'+world[2]+'">'+body+'</section>'];
  }
  function slots(s){const f=F.read(s);return '<details><summary>퀵슬롯 편집 ('+f.slots.length+'/4)</summary>'+[...Object.keys(f.arms).map(Number),...(f.potions||f.slots.includes(20)?[20]:[]),...(F.has(s,11)||f.slots.includes(21)?[21]:[])].map(n=>btn('frontSlot',(f.slots.includes(n)?'✓ ':'')+(n===20?'🧪 여행 물약':n===21?'🔰 보호막':F.weapon(n).name),'btn soft','register/'+n)).join('')+'</details>';}
  function battle(s){const f=F.read(s),b=s.battle,shield=F.has(s,11),used=f.shieldDay===DQEngine.dateKey();
+   const bag='<details><summary>보유 무기 교체</summary>'+Object.keys(f.arms).map(Number).map(n=>btn('frontSlot',F.weapon(n).data[1]+' '+F.weapon(n).name,'btn soft','select/'+n,n===f.selected)).join('')+'</details>';
    return '<div class="front-nav">'+f.slots.map(n=>n===20?btn('frontSlot','🧪 ×'+(f.potions||0),'btn soft','drink',!f.potions):n===21?btn('frontWard','🔰 '+(shield&&!used?1:0)+'회','btn soft','',!shield||used):btn('frontSlot',F.weapon(n).data[1]+F.weapon(n).name,'btn '+(n===f.selected?'primary':'soft'),'select/'+n)).join('')+
-     (shield&&!f.slots.includes(21)?btn('frontWard','🔰 특수 보호막 · '+(used?0:1)+'회','btn soft','',used):'')+'</div>'+slots(s);}
+     (shield&&!f.slots.includes(21)?btn('frontWard','🔰 특수 보호막 · '+(used?0:1)+'회','btn soft','',used):'')+'</div>'+bag+slots(s);}
  function clock(s){const el=document.querySelector('[data-front-clock]'),r=s.frontier?.run;if(!el||!r)return;const p=F.challenge(r,Date.now());el.textContent=r.n===2?(p.phase>=3?'🐟 찌가 잠겼어요!':'🌊 기다리기'):r.n===7?['● · ◎ · ·','· ● ◎ · ·','· · 🎯 · ·','· · ◎ ● ·','· · ◎ · ●'][p.phase]:[0,3,6].includes(r.n)?'남은 시간 '+Math.max(0,Math.ceil(((r.n===6?10000:r.n===3?16000:18000)-(Date.now()-r.start))/1000))+'초':'';}
  globalThis.DQFrontView={panel,battle,clock};
 })();
@@ -3664,6 +3687,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       case 'boxResult':return DQMarketView.results(m.result,m.skip);
       case 'dailyTitan':{const hp=s.dailyTitan?.hp??10000,ready=hp>0&&(!s.dailyTitan?.last||s.dailyTitan.last<E.dateKey());
         return ['별잠 거인', '<div class="daily-giant">🌌 🗿</div>'+info('남은 체력 / 최대 체력',fmt(hp)+' / 10,000')+bar(hp,10000,'health')+info('처치 보상','500 XP')+info('오늘 남은 공격',ready?'1회':'0회')+'<p>별빛 아래 잠든 거인은 반격하지 않아요. 남은 체력은 내일도 이어져요.</p>'+btn('dailyHit',hp?'오늘의 공격':'처치 완료','btn gold full','',!ready)];}
+      case 'fishingResult':return ['낚시 성공',info('획득 경험치',fmt(m.xp)+' XP')+btn('frontHub','미니게임으로','btn primary','arcade/'+m.world)];
       case 'frontHub':return DQFrontView.panel(s,m);
       case 'expedition':return DQPetView.expedition(s);
       case 'armory':return DQSpecialView.armory(s,m.id);
@@ -3715,6 +3739,9 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
 (() => {
   const colors=['#ce9768','#dbe9f6','#61c9ff','#bd80ff','#ffd56a'];
   const poses={
+    bow:['translateX(-9%) rotate(-5deg)','translateX(-3%) rotate(3deg)',5,0],
+    hammer:['translate(-8%,-22%) rotate(-25deg)','translate(20%,12%) rotate(34deg)',-155,50],
+    cast:['translateY(-10%) rotate(-8deg)','translateY(-6%) rotate(10deg)',-45,-10],
     sweep:['rotate(-20deg)','translateX(34%) rotate(14deg)',-85,65],
     chop:['translateY(-17%) rotate(-12deg)','translate(16%,8%) rotate(16deg)',-135,27],
     diagonal:['translate(-5%,-10%) rotate(-22deg)','translate(28%,7%) rotate(20deg)',-100,43],
@@ -3757,7 +3784,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     const rank=gear?.rank||0,plus=item?.plus||0,tint=colors[rank],fx=[],animations=[];
     const action=r.action||(requested==='fastBattle'?'attack':requested);
     const weapon=DQFront.weapon(r.weapon||0);
-    const move=action==='attack'&&weapon.base?['sweep','chop','thrust','chop','diagonal','thrust','sweep','spin','guard'][weapon.base]:action==='guard'||action==='break'?action:Object.keys(poses)[Math.floor(Math.random()*5)];
+    const move=action==='attack'&&weapon.base?['sweep','chop','bow','hammer','diagonal','thrust','cast','spin','guard'][weapon.base]:action==='guard'||action==='break'?action:Object.keys(poses)[Math.floor(Math.random()*5)];
     const critical=r.crit||(action==='attack'&&r.hit>0&&!DQFront.has(s,8)&&Math.random()<.15);
     const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,scale=(reduced?.09:1)*(action==='attack'?weapon.data[3]:1)/(s.battleSpeed||1);
     const animate=(el,frames,duration,delay=0)=>{
@@ -3792,8 +3819,8 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       else sound('hit');
       number(foe,r.heroHit??r.hit,135,critical);
       const region=DQWorld.findIndex(st=>st.id===m.stage),special=m.boss&&r.intent&&r.intent!=='normal';
-      const style=b.enemyWeapon===undefined?monsterStyle(m,b.round+1):['sword','slam','orb','slam','claw','sword','orb','claw'][b.enemyWeapon];
-      const counterPose={jump:'translate(-40%,-48%)',claw:'translateX(-68%) skewX(14deg)',sword:'translateX(-30%) rotate(-25deg)',slam:'translate(-25%,-27%) scaleY(1.13)',orb:'translateY(-9%)',breath:'scale(1.1) rotate(6deg)',wing:'translate(-29%,-30%) rotate(-14deg)'}[style];
+      const style=b.enemyWeapon===undefined?monsterStyle(m,b.round+1):['sword','heavyBlade','bow','slam','axe','spear','orb','claw'][b.enemyWeapon];
+      const counterPose={heavyBlade:'translate(-28%,9%) rotate(-42deg)',bow:'translateX(10%) rotate(-8deg)',axe:'translate(-37%,5%) rotate(-36deg)',spear:'translateX(-57%) skewX(9deg)',jump:'translate(-40%,-48%)',claw:'translateX(-68%) skewX(14deg)',sword:'translateX(-30%) rotate(-25deg)',slam:'translate(-25%,-27%) scaleY(1.13)',orb:'translateY(-9%)',breath:'scale(1.1) rotate(6deg)',wing:'translate(-29%,-30%) rotate(-14deg)'}[style];
       animate(foe,[{transform:'none'},{transform:'translateX(12%) rotate(7deg)',offset:.32},{transform:'none',offset:.47},{transform:r.counter?counterPose:'none',offset:.73},{transform:'none'}],490);
       if(r.counter||special||r.healed){
         const symbol=b.enemyWeapon!==undefined?DQFront.weapons[b.enemyWeapon][1]:special?elements[region]:({jump:'✹',claw:'╱╱╱',sword:'⚔',slam:'💥',orb:'🔮',breath:'🔥',wing:'〰'})[style];
@@ -3963,10 +3990,14 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
         const result=await change(act,{id});sound(result.success?'win':'fail');open('upgradeResult','',{result});return;
       }
       case 'lurePet':case 'explorePet':{const r=await change(act,{id});render();message(r.found?'야생 펫을 발견했어요!':'이번에는 발자국만 발견했어요.');return;}
+      case 'visitHouse':return open('frontHub','visit/'+(Object.keys(DQFront.read(state).homes)[0]||0));
       case 'frontAction':case 'frontSlot':{
         const path=(ui.modal?.id||'map/0').split('/'),world=Number(path[1]||0);
         const festival=id==='festival',ev=DQFront.event(Date.now());
         const r=await change(act,{id:festival?'mini/'+({2:1,3:4,5:6}[ev.type]):id,world,event:festival});
+        if(r.fishing){open('fishingResult','',{xp:r.xp,world});return;}
+        if(id.startsWith('move/')){open('frontHub','house/'+world+'/'+path[2]+'/move');return;}
+        if(id.startsWith('home/')&&path[0]==='housingShop'){open('frontHub','visit/'+world);return;}
         if(festival)open('frontHub','arcade/'+world);else render();if(r.note)message(r.note);return;
       }
       case 'frontBattle':case 'frontEvent':await change(act,{id:act==='frontEvent'?String(Number(id)*4):id});open('battle');return;
