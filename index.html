@@ -57,6 +57,8 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
 
 .arc-score{position:sticky;top:0;background:#202c36;color:#fff2d6;padding:10px;border-radius:12px;z-index:2}.home-visit{background:radial-gradient(ellipse at 77% 19%,#ffdfa9 0 8%,transparent 9%),linear-gradient(168deg,#edc190 0%,#bbb983 53%,#658158 54%,#385b42 100%)}.home-building.cabin{width:105px;height:70px;background:repeating-linear-gradient(#ad724a 0 9px,#895434 10px 13px);border-radius:4px;box-shadow:2px 6px 4px #39412e88}.cabin .roof{position:absolute;inset:-37px -13px auto;height:43px;background:#783e32;clip-path:polygon(0 100%,45% 0,60% 0,100% 100%)}.cabin .door{position:absolute;bottom:0;left:14%;width:25%;height:44px;border-radius:12px 12px 0 0;background:#593c31}.cabin .window{position:absolute;right:15%;top:25%;height:24px;width:24px;background:linear-gradient(90deg,transparent 44%,#754e33 45% 55%,transparent 56%),linear-gradient(transparent 44%,#754e33 45% 55%,transparent 56%),#ffe799;box-shadow:0 0 10px #ffd178}.cabin .chimney{position:absolute;top:-34px;right:18%;height:35px;width:14px;background:#875c4d}.cabin b{position:absolute;right:-15%;bottom:-10%;font-size:27px}.cabin-2,.cabin-3{transform:scale(1.08)}.cabin-4,.cabin-5{transform:scale(1.17)}
 
+.arc-canvas{display:block;width:100%;max-height:55vh;aspect-ratio:420/320;touch-action:none;border-radius:13px}.arc-pad{display:flex;gap:4px;margin-top:6px}.arc-pad button{flex:1;min-height:44px;border-radius:8px;color:white;background:#344c46}.weak-mark,.chosen-aim{position:absolute;transform:translate(-50%,-50%);pointer-events:none;color:#ffdb83;font-size:1.5rem;text-shadow:0 1px 3px #23180d;line-height:1}.weak-mark small{display:block;font-size:.63rem;background:#473726;color:white;border-radius:.25rem}.chosen-aim{color:#a7ffff;z-index:5}.aimable{cursor:crosshair}.aimable:has(.chosen-aim:not([hidden])) .turn-cut{left:var(--aim-x,50%);top:var(--aim-y,50%)}
+
 </style>
   <style>.dq-map {
   color: #edf5f8;
@@ -767,8 +769,8 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     if(action==='petRules'){
       const copy=JSON.parse(JSON.stringify(r)),read=k=>{valid(a[k]!==undefined&&String(a[k]).trim()!=='');return Number(a[k]);};
       copy.types.forEach(t=>{t.name=String(a[t.id+'Name']??'').trim();for(const key of ['atk','def','rank','stage'])t[key]=read(t.id+key);});
-      copy.foods.forEach((f,i)=>{f.price=read('price'+i);f.xp=read('xp'+i);});
-      copy.base=read('base');copy.step=read('step');copy.evol=copy.evol.map((n,i)=>i?read('evol'+i):1);
+      copy.foods.forEach((f,i)=>{f.price=read('price'+i);});
+      copy.evol=copy.evol.map((n,i)=>i?read('evol'+i):1);
       s.config.petRules=copy;validate(s);return {};
     }
     if(action==='petBuy'){valid(num(index,0,4));const f=r.foods[index];valid(p.food[index]<1e9);
@@ -778,12 +780,10 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     valid(v,'모험에서 먼저 만나세요.');
     if(action==='petName'){valid(v.bond===100&&typeof a.name==='string'&&a.name.trim().length>0&&a.name.trim().length<=20,'이름을 1~20자로 입력하세요.');v.name=a.name.trim();return {};}
     valid(action==='petFeed'&&num(index,0,4)&&p.food[index]>0,'보관함에 먹이가 없어요.');
-    valid(v.level<50||v.bond<100,'최대 레벨이에요.');
+    valid(v.form<4||v.bond<100,'최종 진화를 마쳤어요.');
     const was=v.bond,old=v.form;p.food[index]--;v.bond=Math.min(100,v.bond+[25,35,50,75,100][index]);
-    v.xp+=r.foods[index].xp;
-    while(v.level<50&&v.xp>=need(r,v.level)){v.xp-=need(r,v.level);v.level++;}
-    if(v.level===50)v.xp=0;
-    v.form=Math.max(old,r.evol.filter(l=>v.level>=l).length-1);
+    v.snacks=(v.snacks??(old?r.evol[old]:0))+1;
+    v.form=Math.max(old,r.evol.filter((threshold,i)=>i===0||v.snacks>=threshold).length-1);
     return {tamed:was<100&&v.bond===100,evolved:v.form>old,form:v.form};
   }
   globalThis.DQPets={rules,stable,validate,discover,stats,handle,need,forms};
@@ -793,14 +793,14 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
 </script>
 <script>
 (() => {
-  const names=['나무 보물상자','은 보물상자','황금 보물상자'],kinds=['추가 XP','XP','캐릭터 장비','펫 장비','펫 먹이'];
+  const names=['나무 보물상자','은 보물상자','황금 보물상자'],kinds=['추가 골드','골드','캐릭터 장비','펫 장비','펫 먹이'];
   const grades=[[75,20,4,1,0],[40,35,18,6,1],[10,25,35,22,8]];
   const defaults={enabled:true,reserve:0,daily:3,weekly:12,boxes:[3,5,10].map((price,i)=>({price,dia:[1,2,4][i],xp:[12,25,55][i],weights:[15,25,25,20,15]}))};
   const rules=s=>s.config.market||defaults,owned=(s,i)=>(s.boxLots||[]).filter(l=>l.i===i).reduce((n,l)=>n+l.n,0);
   const available=s=>Math.max(0,s.player.diamonds-rules(s).reserve);
   const ok=(v,msg)=>{if(!v)throw Error(msg||'보물상자 설정을 확인하세요.');};
   const int=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
-  function terms(t){ok(t&&int(t.price,1,99999)&&int(t.dia,0,t.price-1)&&int(t.xp,0,99999)&&Array.isArray(t.weights)&&t.weights.length===5&&t.weights.every(n=>int(n,0,100))&&t.weights.reduce((a,b)=>a+b,0)===100&&(!t.weights[0]||t.dia>0)&&(!t.weights[1]||t.xp>0),'확률 합계는 100%예요. 지급할 보상은 1 이상, 추가 XP 수량은 상자 가격 미만으로 설정하세요.');}
+  function terms(t){ok(t&&int(t.price,1,99999)&&int(t.dia,0,t.price-1)&&int(t.xp,0,99999)&&Array.isArray(t.weights)&&t.weights.length===5&&t.weights.every(n=>int(n,0,100))&&t.weights.reduce((a,b)=>a+b,0)===100&&(!t.weights[0]||t.dia>0)&&(!t.weights[1]||t.xp>0),'확률 합계는 100%예요. 지급할 보상은 1 이상, 추가 골드 수량은 상자 가격 미만으로 설정하세요.');}
   function validate(s){const r=rules(s);ok(typeof r.enabled==='boolean'&&int(r.reserve,0,1e12)&&int(r.daily,1,999)&&int(r.weekly,1,9999)&&Array.isArray(r.boxes)&&r.boxes.length===3);r.boxes.forEach(terms);
     if(s.boxLots!==undefined){ok(Array.isArray(s.boxLots));for(const l of s.boxLots){ok(int(l.i,0,2)&&int(l.n,1,1e9));terms(l.terms);}}
     if(s.boxUsage){for(const k of ['day','week'])ok(/^\d{4}-\d{2}-\d{2}$/.test(s.boxUsage[k])&&int(s.boxUsage[k+'Count'],0,1e9));}
@@ -814,13 +814,13 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     else if(type==='claw'){ok(Object.hasOwn(DQSpecial.elements,id));price=DQSpecial.model(s,2,0).price;name=id+' 발톱';}
     else if(type==='petgear'){const rank=Number(extra);ok(int(i,0,4)&&i!==2&&int(rank,0,4));price=DQSpecial.model(s,i,rank).price;name=DQSpecial.title({slot:i,rank});}
     else if(type==='food'||type==='feed'){const ix=type==='food'?i:Number(extra),f=DQPets.rules(s).foods[ix];ok(f);name=f.name;
-      if(type==='food'){price=f.price;unit='XP';limit=Math.min(limit,1e9-DQPets.stable(s).food[ix]);}
-      else{unit='사용';const v=DQPets.stable(s).book[id];ok(v);const pr=DQPets.rules(s);let remaining=-v.xp;for(let l=v.level;l<50;l++)remaining+=DQPets.need(pr,l);
-        feedXP=Math.max(0,remaining);limit=Math.min(limit,DQPets.stable(s).food[ix],Math.ceil(feedXP/f.xp));return {type,name,limit,unit,price,feedXP,stock:DQPets.stable(s).food[ix],each:f.xp};}}
+      if(type==='food'){price=f.price;unit='골드';limit=Math.min(limit,1e9-DQPets.stable(s).food[ix]);}
+      else{unit='사용';const v=DQPets.stable(s).book[id];ok(v);const pr=DQPets.rules(s);let remaining=pr.evol[4]-(v.snacks??(v.form?pr.evol[v.form]:0));
+        feedXP=Math.max(0,remaining);limit=Math.min(limit,DQPets.stable(s).food[ix],feedXP);return {type,name,limit,unit,price,feedXP,stock:DQPets.stable(s).food[ix],each:1};}}
     else if(type==='box'||type==='open'){ok(int(i,0,2));name=names[i];if(type==='open')return {type,name,unit:'개봉',price:0,limit:r.enabled?Math.min(limit,owned(s,i)):0};
       const u=usage(s,now);limit=r.enabled?Math.min(limit,Math.max(0,r.daily-u.dayCount),Math.max(0,r.weekly-u.weekCount)):0;price=r.boxes[i].price;}
     else throw Error('상품을 확인하세요.');
-    const balance=unit==='XP'?s.player.freeXp:s.player.diamonds,budget=unit==='XP'?balance:available(s);
+    const balance=unit==='골드'?(s.gold||0):s.player.diamonds,budget=unit==='골드'?balance:available(s);
     return {type,name,price,unit,balance,limit:Math.min(limit,price?Math.floor(budget/price):999)};
   }
   function roll(weights,rng){let n=rng()*100;for(let i=0;i<weights.length;i++){n-=weights[i];if(n<0)return i;}return weights.findLastIndex(v=>v>0);}
@@ -835,8 +835,8 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       let rest=n,xp=0;
       for(const l of s.boxLots){if(!rest||l.i!==i)continue;const take=Math.min(rest,l.n);rest-=take;l.n-=take;
         for(let j=0;j<take;j++){const t=l.terms,k=roll(t.weights,rng);
-          if(k===0){xp+=t.dia;inc('추가 XP',t.dia,0,'✦');}
-          else if(k===1){xp+=t.xp;inc('경험치',t.xp,0,'✦');}
+          if(k===0){xp+=t.dia;inc('추가 골드',t.dia,0,'✦');}
+          else if(k===1){xp+=t.xp;inc('모험 골드',t.xp,0,'✦');}
           else if(k===2){const rank=roll(grades[i],rng),pool=s.config.gear.filter(g=>g.rank===rank),g=pool[Math.floor(rng()*pool.length)];addItem(s,g.id);inc(g.name,1,rank,'⚔',g.slot);}
           else if(k===3){const rank=roll(grades[i],rng),slot=Math.floor(rng()*5),v=slot===2?DQSpecial.add(s,2,0,'drop',Object.keys(DQSpecial.elements)[Math.floor(rng()*6)]):DQSpecial.add(s,slot,rank);inc(DQSpecial.title(v),1,v.rank,slot===2?DQSpecial.elements[v.element][0]:'🐾');}
           else{const ix=Math.floor(rng()*5);(s.companions??={book:{},food:[0,0,0,0,0],active:''}).food[ix]++;inc(DQPets.rules(s).foods[ix].name,1,0,'🍪');}
@@ -844,7 +844,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       s.boxLots=s.boxLots.filter(l=>l.n);if(xp)post(s,0,xp,xp,'보물상자 '+n+'개 개봉',now);
       return {...result,rows:[...totals.values()]};
     }
-    post(s,q.unit==='다이아'?-q.price*n:0,0,q.unit==='XP'?-q.price*n:0,q.name+' ×'+n+' 구매',now);
+    post(s,q.unit==='다이아'?-q.price*n:0,0,q.unit==='골드'?-q.price*n:0,q.name+' ×'+n+' 구매',now);
     if(type==='gear')for(let j=0;j<n;j++)addItem(s,id);
     if(type==='claw')for(let j=0;j<n;j++)DQSpecial.add(s,2,0,'shop',id);
     if(type==='petgear')for(let j=0;j<n;j++)DQSpecial.add(s,i,rank,'shop');
@@ -933,11 +933,12 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     ['나무 벽','🪵',1],['돌바닥','🧱',1],['침대','🛏️',2],['책장','📚',2],['꽃밭','🌷',2],
     ['공격력','⚔️',5,'공격 +2'],['방어력','🏰',5,'방어 +2'],['생명력','❤️',5,'최대 체력 +15'],
     ['치명타','💥',6,'일반 공격 10% 확률로 1.5배'],['회복','🌱',6,'전투 3턴마다 체력 +3'],
-    ['행운','🍀',6,'미니게임 희귀 보상 확률 10% → 20%'],['보호막','🔰',8,'하루 한 번 양쪽 피해 없이 적 공격 무효화'],
-    ['경험치','📖',6,'전투·미니게임 XP +10%'],['별빛 유리','🌠',0],['계절 등불','🏮',0]
+    ['행운','🍀',6,'세계 전투 승리 시 10% 확률로 별빛 유리'],['보호막','🔰',8,'하루 한 번 양쪽 피해 없이 적 공격 무효화'],
+    ['골드','📖',6,'전투 골드 +10%'],['별빛 유리','🌠',0],['계절 등불','🏮',0]
   ];
   const houses=['작은 통나무집','꽃마당 오두막','숲속 다락집','벽난로 산장','넓은 목조 산장','햇살 가득한 가족 산장'];
-  const games=['장애물 달리기','보물찾기','낚시','몬스터 디펜스','미로 탈출','광물 채굴','보스 타임어택','활쏘기 대회'];
+  const crew=[['검사','⚔️',6,3,'검격 3 · 돌파 시 추가 2'],['궁수','🏹',8,4,'화살 4 · 적 보호막에 추가 2'],['마법사','🪄',10,6,'원소 피해 6 · 세 번째 턴마다 추가 3'],['방패병','🛡️',7,1,'공격 +1 · 받는 피해 3 감소'],['치유사','🌿',9,1,'공격 +1 · 매 턴 체력 3 회복']];
+  const games=['장애물 달리기','보물찾기','낚시','몬스터 디펜스','미로 탈출','광물 채굴','보스 타임어택','활쏘기 대회','환경 보호 줍깅'];
   const empty=()=>({cleared:0,homes:{},stock:{},arms:{0:true},slots:[0],selected:0,guard:0,life:0,missions:{},events:{}});
   const read=s=>s.frontier||empty();
   const has=(s,k)=>Object.values(s.frontier?.homes||{}).some(h=>Object.values(h.tiles).includes(k));
@@ -945,11 +946,11 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
   const add=(obj,k,n=1)=>obj[k]=(obj[k]||0)+n;
   const daily=now=>DQEngine.dateKey(now);
   const event=now=>{const day=daily(now),n=new Date(day+'T00:00:00Z');return {day,month:day.slice(0,7),type:(n.getUTCDate()-1)%6,season:['겨울','봄','여름','가을'][Math.floor(((n.getUTCMonth()+1)%12)/3)]};};
-  const festivals=['기간 한정 보스','희귀 몬스터','숨은 보물상자','계절 축제','추가 경험치','한정 무기 축제'];
+  const festivals=['기간 한정 보스','희귀 몬스터','숨은 보물상자','계절 축제','추가 골드','한정 무기 축제'];
   function reward(s,f,post,now,xp,dia,reason){
     const day=daily(now);if(f.pay?.day!==day)f.pay={day,dia:0,xp:0};
     dia=Math.min(dia,1-f.pay.dia);xp=Math.min(Math.ceil(xp*(has(s,12)?1.1:1)),100-f.pay.xp);
-    f.pay.dia+=dia;f.pay.xp+=xp;if(xp||dia)post(s,dia,xp,xp,reason,now);return {xp,dia};
+    f.pay.dia+=dia;f.pay.xp+=xp;if(xp||dia)post(s,dia,0,xp,reason,now);return {xp,dia};
   }
   function encounter(s,id,now){
     const f=read(s),i=Number(id);check(Number.isInteger(i)&&i>=0&&i<40&&i<=f.cleared,'이전 스테이지를 먼저 클리어하세요.');
@@ -966,18 +967,22 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
         xp=first?b.monster.xp:3;if(event(now).type===4)xp*=2;}
       xp=reward(s,f,post,now,xp,0,'세계 탐험').xp;
     }
-    s.battle=null;return {kind:'battleEnd',win,monster:b.monster,xpAward:xp,round:b.round,lost:[],penalty:0,drop,unlock,goldAward:0};
+    if(win&&has(s,10)&&Math.random()<.1){add(f.stock,13);drop='별빛 유리';}
+    s.battle=null;return {kind:'battleEnd',win,monster:b.monster,round:b.round,lost:[],penalty:0,drop,unlock,goldAward:xp};
   }
   function score(r){return (r.n===4?Math.max(0,...r.visited.map(pos=>Math.floor(pos/4)+pos%4)):r.step)*10;}
   function endGame(f,status,xp=0,loot=''){
-    const r=f.run;f.lastGame={n:r.n,status,score:score(r),xp,loot};delete f.run;
-    return {note:status+' · '+f.lastGame.score+'점 · '+xp+' XP'+loot};
+    const r=f.run;f.arcPoints=(f.arcPoints??f.lastGame?.score??0)+score(r);f.lastGame={n:r.n,status,score:score(r),xp,loot};delete f.run;
+    return {note:status+' · '+f.lastGame.score+'점'};
   }
   function handle(s,a,post,now,rand){
     const f=s.frontier??=empty(),[cmd,raw,other]=String(a.id).split('/'),n=Number(raw),w=Number(a.world??0),world=worlds[w];
     check(world&&Number.isInteger(w)&&w*4<=f.cleared);const h=f.homes[w],e=event(now);
     const pay=(cost,reason)=>{check(DQMarket.available(s)>=cost,'사용 가능한 다이아가 부족해요.');post(s,-cost,0,0,reason,now);};
-    if(cmd==='home'){check(houses[n]&&(!h||n>h.type));pay([8,15,24,36,50,65][n],houses[n]);f.homes[w]={type:n,floors:h?.floors||1,width:Math.max(h?.width||0,3+n),tiles:h?.tiles||{}};}
+    if(cmd==='recruit'){check(crew[n]&&!f.roster?.includes(n));pay(crew[n][2],crew[n][0]+' 영입');(f.roster??=[]).push(n);if((f.team??=[]).length<4)f.team.push(n);}
+    else if(cmd==='party'){check(f.roster?.includes(n));if(f.team.includes(n))f.team=f.team.filter(i=>i!==n);else{check(f.team.length<4,'먼저 동료 한 명을 대기시켜 주세요.');f.team.push(n);}}
+    else if(cmd==='field'){const run=f.run;check(run&&[0,7,8].includes(run.n)&&run.start===Number(other)&&run.step===Number(a.step));if(raw==='miss')return endGame(f,'종료');check(raw==='pass');run.step++;if(run.step>=(run.n===8?8:run.n===7?3:6))return endGame(f,'성공');}
+    else if(cmd==='home'){check(houses[n]&&(!h||n>h.type));pay([8,15,24,36,50,65][n],houses[n]);f.homes[w]={type:n,floors:h?.floors||1,width:Math.max(h?.width||0,3+n),tiles:h?.tiles||{}};}
     else if(cmd==='floor'||cmd==='expand'){check(h&&(cmd==='floor'?h.floors<5:h.width<10));pay(4,'집 확장');if(cmd==='floor')h.floors++;else h.width++;}
     else if(cmd==='block'){check(blocks[n]?.[2]>0);pay(blocks[n][2],blocks[n][0]);add(f.stock,n);}
     else if(cmd==='move'){
@@ -996,14 +1001,10 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     else if(cmd==='mission'){check(f.cleared>=(w+1)*4&&!f.missions[w]);f.missions[w]=true;add(f.stock,13);f.arms[9+w]=true;return reward(s,f,post,now,30,1,world[0]+' 의뢰');}
     else if(cmd==='local'){check(!f.arms[9+w]);pay(7+w,world[6]+' 무기');f.arms[9+w]=true;}
     else if(cmd==='mini'){check(games[n]&&!f.run,'진행 중인 게임을 먼저 종료하세요.');if(a.event)check(!f.events[e.day]&&n===({2:1,3:4,5:6}[e.type]),'오늘의 이벤트를 확인하세요.');f.run={n,start:now,step:0,seed:Math.floor(rand()*0xffffff),pos:0,visited:[],event:a.event===true?e.day:''};}
-    else if(cmd==='play'){const r=f.run;check(r&&raw!==''&&Number.isInteger(n));const puzzle=challenge(r,now);
+    else if(cmd==='play'){const r=f.run;check(r&&raw!==''&&Number.isInteger(n));check(![0,7,8].includes(r.n));const puzzle=challenge(r,now);
       if(r.n===4){check(puzzle.moves.includes(n));r.pos=n;r.visited.push(n);if(n!==15)return {};}
       else{if(!puzzle.answers.includes(n)||puzzle.late){return endGame(f,puzzle.late?'시간 종료':'실패');}r.visited.push(n);r.step++;if(r.step<puzzle.goal)return {};}
-      if(r.n===2){const prize=reward(s,f,post,now,8,0,games[2]);return {...endGame(f,'성공',prize.xp),fishing:true,xp:prize.xp};}
-      const prize=reward(s,f,post,now,8,0,games[r.n]);let loot='';
-      if(rand()<(has(s,10)?.2:.1)){add(f.stock,13);const relic=9+w;f.arms[relic]=true;loot=' · 별빛 유리 · '+weapon(relic).name;}
-      if(r.event===e.day&&!f.events[e.day]){f.events[e.day]=true;add(f.stock,14);loot+=' · '+e.season+' 등불';if(e.type===5){f.arms[19]=true;loot+=' · 축제 지팡이';}}
-      return endGame(f,'성공',prize.xp,loot);}
+      return endGame(f,'성공');}
     else if(cmd==='quit'){check(f.run);return endGame(f,'중도 종료');}
     else if(cmd==='timeout'){check(f.run&&f.run.start===Number(raw)&&challenge(f.run,now).late);return endGame(f,'시간 종료');}
     else throw Error('알 수 없는 행동이에요.');return {};
@@ -1012,7 +1013,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
   function challenge(r,now){
     const v=(r.seed+r.step*17)%9,elapsed=now-r.start,phase=Math.floor(elapsed/550)%5;
     const p={goal:3,answers:[],labels:[],prompt:''};
-    if(r.n===0){p.prompt=['바위가 앞에 있어요','낮은 나뭇가지','갈림길의 웅덩이'][v%3];p.labels=['뛰어넘기','숙이기','옆으로'];p.answers=[v%3];p.late=elapsed>18000;}
+    if(r.n===0){p.prompt=['바위가 앞에 있어요','낮은 나뭇가지','갈림길의 웅덩이'][v%3];p.labels=['뛰어넘기','숙이기','옆으로'];p.answers=[v%3];p.late=false;}
     if(r.n===1){p.prompt='지도 단서 · '+(1+Math.floor(v/3))+'행 '+(1+v%3)+'열';p.labels=Array(9).fill('📦');p.answers=[v];}
     if(r.n===2){p.prompt='찌가 잠길 때 낚아채세요';p.labels=['🎣 낚아채기'];p.answers=phase>=3?[0]:[];p.goal=1;}
     if(r.n===3){p.prompt=['왼쪽','가운데','오른쪽'][v%3]+' 길에서 몬스터가 접근해요';p.labels=['왼쪽 포탑','중앙 포탑','오른쪽 포탑'];p.answers=[v%3];p.late=elapsed>16000;}
@@ -1022,7 +1023,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     if(r.n===7){p.prompt='조준점이 중앙에 올 때 발사하세요';p.labels=['🏹 발사'];p.answers=phase===2?[0]:[];p.goal=2;}
     return {...p,phase};
   }
-  globalThis.DQFront={worlds,weapons,blocks,houses,games,read,has,event,festivals,encounter,finish,handle,weapon,challenge,score};
+  globalThis.DQFront={worlds,weapons,blocks,houses,games,crew,read,has,event,festivals,encounter,finish,handle,weapon,challenge,score};
   if(typeof module!=='undefined')module.exports=globalThis.DQFront;
 })();
 
@@ -1066,18 +1067,17 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       inventory:[],equipped:Object.fromEntries(D.slots.map(x=>[x.id,null])),kits:0,
       questLog:[],orders:[],tickets:[],uses:[],ledger:[],kills:{},
       metrics:{quests:0,earned:0,items:0,upgrades:0},battle:null,muted:false};
-    if(mode==='test') post(s,0,200,200,'연습 모드 시작 XP',now);
-    return s;
+    if(mode==='test')s.gold=200;
+    s.legacyGrowth=0;return s;
   }
   function post(s,diamonds,total,free,reason,now){
     const p=s.player;
     check(p.diamonds+diamonds>=0,'다이아가 부족해요.');
-    check(p.freeXp+free>=0,'사용 가능한 XP가 부족해요.');
-    integer(p.diamonds+diamonds);integer(p.totalXp+total);integer(p.freeXp+free);
-
-    p.diamonds+=diamonds;p.totalXp+=total;p.freeXp+=free;
+    check((s.gold||0)+free>=0,'모험 골드가 부족해요.');
+    integer(p.diamonds+diamonds);integer((s.gold||0)+free);
+    p.diamonds+=diamonds;s.gold=(s.gold||0)+free;
     if(diamonds>0) s.metrics.earned+=diamonds;
-    s.ledger.push({id:uid(s,'log'),at:now,reason,diamonds,total,free,balance:p.diamonds,totalAfter:p.totalXp,freeAfter:p.freeXp});
+    s.ledger.push({id:uid(s,'log'),at:now,reason,diamonds,total:0,free:0,gold:free,balance:p.diamonds,totalAfter:p.totalXp,freeAfter:p.freeXp});
   }
   function levelInfo(s){
     const {levelBase:b,levelStep:k}=s.config.rules,x=s.player.totalXp;
@@ -1099,7 +1099,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     return Math.max(0,Math.min(...grades)-2);
   }
   function stats(s){
-    const r=s.config.rules,n=levelInfo(s).level-1;
+    const r=s.config.rules,n=s.legacyGrowth??0;
     const v={hp:r.baseHp+r.growthHp*n,atk:r.baseAtk+r.growthAtk*n,def:r.baseDef+r.growthDef*n};
     for(const id of Object.values(s.equipped)){
       if(!id)continue;
@@ -1145,7 +1145,6 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     const i=s.config.monsters.findIndex(x=>x.id===m.id);
     const prior=s.config.monsters[i-1],boss=s.config.monsters.find(x=>x.stage===m.stage&&x.boss);
     if(prior&&!s.kills[prior.id]&&!s.kills[boss?.id])return prior.name+' 처치 후 도전할 수 있어요.';
-    if(m.minLevel>levelInfo(s).level)return '보스 도전은 Lv. '+m.minLevel+'부터예요. 생활 퀘스트를 완료해 보세요.';
     return '';
   }
   const available=(s,m)=>!gateReason(s,m);
@@ -1208,6 +1207,8 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
 
       if(element==='수호'){x.barrier=Math.ceil(b.player.hp*.25);x.petBarrier=Math.ceil(x.petMax*.25);}
     }
+    const team=s.frontier?.team||[];
+    if(team.length&&b.mobHp>hit){parts.teamHit=Math.min(b.mobHp-hit,team.reduce((sum,i)=>sum+Front.crew[i][3]+(i===0&&action==='break'?2:i===1&&kind==='shield'?2:i===2&&(b.round+1)%3===0?3:0),0));hit+=parts.teamHit;}
     if(x?.poison){parts.poison=Math.min(Math.max(0,b.mobHp-hit),x.poisonPower);hit+=parts.poison;x.poison--;}
     if(x&&action==='fire'){x.burning=3;x.burnPower=Math.max(1,Math.floor(hit*.18));}
     if(x&&action==='ice')x.frozen=1;
@@ -1228,12 +1229,14 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
         parts.petDamage=Math.min(x.petHp,incoming-parts.petBlocked);x.petHp-=parts.petDamage;
       }
       if(base===8&&front.life>0){counter=Math.ceil(counter*(1-(.2+.1*front.guard)));front.life--;}
+      if(team.includes(3))counter=Math.max(0,counter-3);
       if(x?.barrier){parts.absorbed=Math.min(x.barrier,counter);x.barrier-=parts.absorbed;counter-=parts.absorbed;}
       counter=Math.min(counter,b.heroHp);b.heroHp-=counter;
     }
     if(b.heroHp>0&&((role==='회복형'&&b.round%3===0)||(parts.ally==='dragon'&&parts.variant==='mender'))){
       recovery=Math.min(b.player.hp-b.heroHp,Math.max(1,Math.floor(b.player.hp*(parts.variant==='mender'?.10:.05))));b.heroHp+=recovery;
     }
+    if(b.heroHp>0&&team.includes(4)){const plus=Math.min(3,b.player.hp-b.heroHp);b.heroHp+=plus;recovery+=plus;}
     if(b.heroHp>0&&Front.has(s,9)&&b.round%3===0){const plus=Math.min(3,b.player.hp-b.heroHp);b.heroHp+=plus;recovery+=plus;}
     return {...parts,crit,weapon:front.selected,burn,frozen,recovery,kind:'hit',intent:kind,action,hit,counter,healed};
   }
@@ -1266,14 +1269,8 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     let drop='',penalty=0,xpAward=0;
     const repeat=!!s.kills[m.id];
     if(win){
-      xpAward=b.edition===2?rewardXp(s,m,now):m.xp;
-      if(Front.has(s,12)){xpAward=Math.floor(xpAward*1.1);if(repeat&&b.edition===2)xpAward=Math.min(xpAward,Math.max(0,6-(s.huntXp.day===dateKey(now)?s.huntXp.paid:0)));}
-      if(repeat&&b.edition===2){
-        if(s.huntXp.day!==dateKey(now))s.huntXp={day:dateKey(now),paid:0};
-        s.huntXp.paid+=xpAward;
-      }
       s.kills[m.id]=(s.kills[m.id]||0)+1;
-      if(xpAward)post(s,0,xpAward,xpAward,m.name+(repeat?' 재처치':' 첫 처치'),now);
+      xpAward=0;
     }else{
       penalty=Math.min(Market.available(s),1);
       post(s,-penalty,0,0,m.name+' 전투 패배',now);
@@ -1282,7 +1279,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     const unlock=win&&m.boss&&s.kills[m.id]===1?(D.stages[stageIndex+1]?.name||'모든 스테이지 클리어'):'';
     const iron=b.special?.grades?.includes(1),treasure=b.special?.pet==='slime';
     const cents=win?(5+stageIndex+(m.boss?10:0))*(100+(iron?1:0)+(treasure?20:0))+(s.goldFraction||0):0;
-    const goldAward=Math.floor(cents/100);if(win){s.gold=(s.gold||0)+goldAward;s.goldFraction=cents%100;}
+    const goldAward=Math.floor(cents/100*(Front.has(s,12)?1.1:1));if(win){s.gold=(s.gold||0)+goldAward;s.goldFraction=cents%100;}
     s.battle=null;
     return {kind:'battleEnd',goldAward,win,monster:m,drop,lost,penalty,xpAward,repeat,timeout:!win&&b.heroHp>0&&b.round>=turnLimit,round:b.round,unlock};
   }
@@ -1292,7 +1289,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     const now=env.now??Date.now(),day=dateKey(now);
     if(adminActions.has(action))check(env.admin,'부모님 PIN 확인이 필요해요.');
     const s=copy(original),p=s.player,c=s.config,r=c.rules;
-    const oldLevel=levelInfo(s).level;
+    
     let result={};
     if(s.battle)check(['frontSlot','frontWard','petHeal','petMagic','healPulse','petStrike','jointStrike','summon',...Special.spells,'attack','guard','break','fastBattle','mute','speed'].includes(action),'진행 중인 전투를 먼저 마쳐 주세요.');
     if(['buy','kitBuy','buyKit'].includes(action)){const key=action==='buy'?'gear/'+a.id:action==='kitBuy'?(Number(a.slot)===2?'claw/'+(a.element||'불꽃'):'petgear/'+a.slot+'/'+a.rank):'kit';check(Market.quote(s,key,now).limit>0,'보호 다이아를 제외한 잔액이 부족해요.');}
@@ -1334,7 +1331,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       case 'questReview':{
         const row=find(s.questLog,a.id);check(row.status==='pending','이미 처리한 신청이에요.');
         row.status=a.approve?'approved':'rejected';row.reviewedAt=now;
-        if(a.approve){post(s,row.diamonds,row.xp,row.xp,row.name+' 승인',now);s.metrics.quests++;}
+        if(a.approve){post(s,row.diamonds,0,0,row.name+' 승인',now);s.metrics.quests++;}
         break;
       }
       case 'buy':{
@@ -1454,14 +1451,14 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
         s.uses.push({id:uid(s,'use'),type:ticket.type,name:ticket.name,ticketId:ticket.id,amount:qty,day,at:now});break;
       }
       case 'adjust':{
-        const d=integer(a.diamonds,-cap),total=integer(a.total,-cap),free=integer(a.free,-cap);
+        const d=integer(a.diamonds,-cap),total=0,free=integer(a.free??0,-cap);
         check(d<=0,'다이아는 퀘스트 보상으로 획득해요.');check(d||total||free,'변경할 수치를 입력해 주세요.');post(s,d,total,free,label(a.reason,60),now);break;
       }
       case 'saveQuest':{
         const q=a.id?find(c.missions,a.id):{id:uid(s,'mission'),icon:'scroll'};
         check(['daily','weekly','special'].includes(a.group),'미션 종류를 선택해 주세요.');
         if(q.group)check(q.group===a.group,'기존 미션의 종류는 유지해 주세요.');
-        Object.assign(q,{name:label(a.name),group:a.group,diamonds:integer(a.diamonds,0,99999),xp:integer(a.xp,0,999999)});
+        Object.assign(q,{name:label(a.name),group:a.group,diamonds:integer(a.diamonds,0,99999),xp:q.xp||0});
         if(!a.id)c.missions.push(q);break;
       }
       case 'deleteQuest':find(c.missions,a.id);c.missions=c.missions.filter(x=>x.id!==a.id);break;
@@ -1480,7 +1477,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       }
       case 'saveMonster':{
         const m=find(c.monsters,a.id);m.name=label(a.name);
-        for(const k of ['hp','atk','def','xp','level'])m[k]=integer(a[k],['hp','level'].includes(k)?1:0,999999);
+        for(const k of ['hp','atk','def'])m[k]=integer(a[k],['hp','level'].includes(k)?1:0,999999);
         break;
       }
       case 'saveRules':{
@@ -1500,7 +1497,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       default:throw new Error('지원하지 않는 동작이에요.');
     }
     s.revision++;
-    result.oldLevel=oldLevel;result.newLevel=levelInfo(s).level;
+
     return {state:s,result};
   }
   const engine={create,act,copy,check,integer,dateKey,dayOf,weekKey,levelInfo,itemStats,stats,questState,
@@ -1610,6 +1607,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
   };
   function updateCatalog(s){
     assert(obj(s)&&s.version===1&&obj(s.config)&&Array.isArray(s.config.gear)&&Array.isArray(s.config.monsters));
+    if(s.legacyGrowth===undefined)s.legacyGrowth=E.levelInfo(s).level-1;
     if(s.campaign===2){
       if(!s.realms){
         const monsters=new Set(s.config.monsters.map(m=>m.id)),gear=new Set(s.config.gear.map(g=>g.id));
@@ -1646,7 +1644,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
   }
   function read(){
     const raw=localStorage.getItem(key);
-    if(raw===null)return E.create(mode);
+    if(raw===null){E.check(!localStorage.getItem(key+'.saved')&&!localStorage.getItem(priorKey),'저장 사본을 확인하고 있어요.');return E.create(mode);}
     const source=JSON.parse(raw),old=source.campaign===undefined;
     const s=validate(updateCatalog(source));
     if(old){
@@ -1690,19 +1688,23 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
           }catch(error){cause=error;tx.abort();}
         };
         tx.onabort=()=>reject(cause||tx.error||new Error('저장을 완료하지 못했어요.'));
-        tx.oncomplete=()=>{try{localStorage.setItem(key,raw);resolve(out);}catch(error){reject(error);}};
+        tx.oncomplete=()=>{try{localStorage.setItem(key,raw);localStorage.setItem(key+'.saved','1');resolve(out);}catch(error){reject(error);}};
       });
     });
   }
   async function sync(){
     const db=await openDatabase();
     return new Promise((resolve,reject)=>{
-      const request=db.transaction('saves').objectStore('saves').get(key);
-      request.onerror=()=>reject(request.error);
+      const tx=db.transaction('saves','readwrite'),store=tx.objectStore('saves'),request=store.get(key);
+      let chosen,raw,cause;
       request.onsuccess=()=>{try{
-        if(request.result!==undefined&&localStorage.getItem(key)!==request.result)localStorage.setItem(key,request.result);
-        resolve(read());
-      }catch(error){reject(error);}};
+        const mirror=localStorage.getItem(key);
+        if(request.result!==undefined){try{chosen=validate(updateCatalog(JSON.parse(request.result)));}catch(error){if(!mirror)throw error;chosen=read();}}
+        else chosen=read();
+        raw=JSON.stringify(chosen);if(raw!==request.result)store.put(raw,key);
+      }catch(error){cause=error;tx.abort();}};
+      tx.onabort=()=>reject(cause||tx.error||Error('저장 기록을 읽지 못했어요.'));
+      tx.oncomplete=()=>{try{localStorage.setItem(key,raw);localStorage.setItem(key+'.saved','1');resolve(chosen);}catch(error){reject(error);}};
     });
   }
   function encode(s){return JSON.stringify({format:'diamond-quest',version:1,mode,exportedAt:new Date().toISOString(),state:s},null,2);}
@@ -3047,7 +3049,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
   const time=at=>new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).format(at);
   const duration=min=>min===0?'0분':[Math.floor(min/60)?Math.floor(min/60)+'시간':'',min%60?min%60+'분':''].filter(Boolean).join(' ');
   const diamond=n=>`<span class="amount dia">${I('gem')}<span>${fmt(n)}</span><span class="sr"> 다이아</span></span>`;
-  const xp=n=>`<span class="amount xp"><b>XP</b> ${fmt(n)}</span>`;
+  const xp=n=>`<span class="amount xp"><b>골드</b> ${fmt(n)}</span>`;
   const badge=(str,cl='')=>`<span class="badge ${cl}">${str}</span>`;
   const btn=(act,html,cl='btn',id='',disabled=false,extra='')=>`<button type="button" class="${cl}" data-act="${esc(act)}" ${id!==''?`data-id="${esc(id)}"`:''} ${disabled?'disabled':''} ${extra}>${html}</button>`;
   const iconBtn=(act,icon,title,cl='icon-btn',id='')=>btn(act,I(icon),cl,id,false,`aria-label="${esc(title)}" title="${esc(title)}"`);
@@ -3086,7 +3088,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     return `<section class="world-hero scene-${st.id}" aria-label="현재 스테이지"><div class="world-art"></div><div class="world-shade"></div>
       <div class="stage-dots" title="이 스테이지에서 처치한 몬스터">${I('flag')}<span>${done} / ${list.length}</span></div>
       <div class="world-copy"><span class="stage-label">${I('compass')} STAGE ${String(ix).padStart(2,'0')}</span>
-      <h1>${esc(st.name)}</h1><p><span>다음 상대</span> Lv.${m.level} ${esc(m.name)}</p>
+      <h1>${esc(st.name)}</h1><p><span>다음 상대</span> ${esc(m.name)}</p>
       ${btn('scout',`${I('swords')} 모험 떠나기`,'btn gold',m.id)} ${btn('petHub','펫 보관함','btn soft')} ${btn('expedition','펫 잡기 모험','btn soft')}</div>
       <div class="world-character"><div class="character-shadow"></div>${A.hero(heroProps())}${DQPetView.sprite(s,DQPets.stable(s).active)}<span class="nameplate"><i></i> ${esc(s.player.name)}</span></div></section>`;
   }
@@ -3101,19 +3103,18 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     return `<div class="stat-tiles">${Object.keys(labels).map(k=>`<div class="stat-tile ${k}"><span>${I(statIc[k])}${labels[k]}</span><b>${fmt(v[k])}</b></div>`).join('')}</div>`;
   }
   function character(){
-    const p=s.player,l=E.levelInfo(s),v=E.stats(s);
+    const p=s.player,v=E.stats(s);
     return `<section class="panel character-card">${head('shield','캐릭터 상태',btn('customize',`${I('edit')} 꾸미기`,'text-btn'))}
-      <div class="profile-row"><div class="portrait-box">${A.portrait(p.look)}</div><div class="profile-meta"><div class="profile-name"><h3>${esc(p.name)}</h3>${badge('Lv. '+l.level,'level')}</div><p>${I('leaf')} ${esc(getTitle())}</p></div>
+      <div class="profile-row"><div class="portrait-box">${A.portrait(p.look)}</div><div class="profile-meta"><div class="profile-name"><h3>${esc(p.name)}</h3></div><p>${I('leaf')} ${esc(getTitle())}</p></div>
       ${iconBtn('achievements','trophy','칭호와 업적','medal-btn')}</div>
-      <div class="xp-meter"><span>레벨 경험치</span><strong>${fmt(l.within)} <em>/ ${fmt(l.need)} XP</em></strong></div>${bar(l.within,l.need,'experience')}
-      <div class="xp-detail"><span>누적 XP <b>${fmt(p.totalXp)}</b></span><span>사용 가능 XP <b>${fmt(p.freeXp)}</b></span></div>
+      ${info('모험 골드',fmt(s.gold||0))}
       ${statTiles(v)}<p class="hint">여섯 부위 장비 보너스 ${E.resonance(s)}단계 · 가장 낮은 부위의 등급과 강화 합계가 3부터 오를 때마다 체력 +12, 공격 +3, 방어 +2를 얻어요.</p><div class="gear-head"><strong>장착 장비</strong><span>${Object.values(s.equipped).filter(Boolean).length} / 6</span></div>
       ${slotsView()}</section>`;
   }
   function missionRow(q){
     const status=E.questState(s,q,day),states={ready:'완료 신청',pending:'승인 대기',approved:'완료',locked:'토요일 열림'};
     const tone={book:'blue',math:'amber',news:'mint',library:'violet',sparkle:'pink',bag:'blue',drop:'blue',scroll:'violet'}[q.icon]||'violet';
-    return `<div class="mission-row ${status}"><span class="tile-icon ${tone}">${I(q.icon)}</span><div class="row-copy"><strong>${esc(q.name)}</strong><div class="row-meta">${diamond(q.diamonds)}${xp(q.xp)}</div></div>
+    return `<div class="mission-row ${status}"><span class="tile-icon ${tone}">${I(q.icon)}</span><div class="row-copy"><strong>${esc(q.name)}</strong><div class="row-meta">${diamond(q.diamonds)}</div></div>
       ${btn('requestQuest',`${status==='approved'?I('check'):''}${states[status]}`,'small-btn '+status,q.id,status!=='ready',`aria-label="${esc(q.name)} ${states[status]}"`)}</div>`;
   }
   function dailyProgress(){
@@ -3130,7 +3131,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
   function quests(){
     const group=u.questGroup,items=s.config.missions.filter(q=>q.group===group),{done,total}=dailyProgress();
     const last=s.questLog.filter(x=>x.status==='rejected').slice(-1)[0];
-    return `${titleBlock('생활 퀘스트','생활 속 약속을 지키고 다이아와 XP를 모아요.',badge(day.replaceAll('-','.'),'neutral'))}
+    return `${titleBlock('생활 퀘스트','생활 속 약속을 지키고 다이아를 모아요.',badge(day.replaceAll('-','.'),'neutral'))}
       ${tabBar([['daily','일일'],['weekly','토요일'],['special','특별']],'questGroup',group)}
       <section class="panel content-panel">${head('scroll',groupNames[group]+' 미션',group==='daily'?badge(done+' / '+total+' 완료','level'):'')}
       ${group==='daily'?bar(done,total,'daily'):''}<p class="hint">${group==='daily'?'미션을 마치고 완료 신청을 누르세요. 부모님이 승인하면 보상을 받아요.':group==='weekly'?'토요일마다 한 번 신청할 수 있어요.':'부모님이 등록한 특별 미션은 한 번씩 완료할 수 있어요.'}</p>
@@ -3149,14 +3150,14 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       <div class="section-line"><h2>${esc(stage.name)}</h2><small>처치 ${monsters.filter(m=>s.kills[m.id]).length} / ${monsters.length}</small></div>
       <div class="catalog-grid">${monsters.map(m=>{
         const open=E.available(s,m),count=s.kills[m.id]||0;
-        return `<article class="catalog-card monster-card"><div class="catalog-top">${badge(m.boss?'BOSS':'Lv. '+m.level,m.boss?'boss':'neutral')}${count?badge('✓ '+count+'회 처치','green'):!open?I('lock'):''}</div><div class="monster-image">${A.monster(m.id)}</div><h3>${esc(m.name)}</h3><p class="muted">HP ${fmt(m.hp)} · ATK ${fmt(m.atk)} · DEF ${fmt(m.def)}</p>${btn('scout',open?'상대 확인':'해금 조건 보기','btn '+(open?'primary':'soft'),m.id)}</article>`;}).join('')}</div>`;
+        return `<article class="catalog-card monster-card"><div class="catalog-top">${badge(m.boss?'BOSS':'몬스터',m.boss?'boss':'neutral')}${count?badge('✓ '+count+'회 처치','green'):!open?I('lock'):''}</div><div class="monster-image">${A.monster(m.id)}</div><h3>${esc(m.name)}</h3><p class="muted">HP ${fmt(m.hp)} · ATK ${fmt(m.atk)} · DEF ${fmt(m.def)}</p>${btn('scout',open?'상대 확인':'해금 조건 보기','btn '+(open?'primary':'soft'),m.id)}</article>`;}).join('')}</div>`;
   }
   const statText=stats=>Object.entries(stats).filter(([,v])=>v!==0).map(([k,v])=>`${labels[k]} ${sign(v)}`).join(' · ')||'추가 능력치 없음';
   const rankBadge=r=>badge(esc(D.ranks[r]),'rarity rank-'+r);
   function filters(act,selected,extra=[]){return tabBar([['all','전체'],...D.slots.map(x=>[x.id,x.name]),...extra],act,selected);}
   function shop(){
     const tabs=tabBar([['character','캐릭터 장비 상점'],['pet','펫 장비 상점'],['food','펫 먹이 상점'],['box','보물상자']],'shopKind',u.shopKind);
-    if(u.shopKind!=='character')return titleBlock('상점','',diamond(s.player.diamonds)+' · '+xp(s.player.freeXp))+tabs+(u.shopKind==='pet'?DQSpecialView.catalog(s,u):u.shopKind==='box'?DQMarketView.boxList(s):DQSpecialView.foodShop(s));
+    if(u.shopKind!=='character')return titleBlock('상점','',diamond(s.player.diamonds)+' · '+xp((s.gold||0)))+tabs+(u.shopKind==='pet'?DQSpecialView.catalog(s,u):u.shopKind==='box'?DQMarketView.boxList(s):DQSpecialView.foodShop(s));
     const defs=s.config.gear.filter(g=>g.origin==='shop'&&(u.shopSlot==='all'||g.slot===u.shopSlot));
     defs.sort((a,b)=>a.rank-b.rank||D.slots.findIndex(x=>x.id===a.slot)-D.slots.findIndex(x=>x.id===b.slot));
     const kit=['all','kit'].includes(u.shopSlot);
@@ -3168,7 +3169,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     const gear=s.inventory.map(x=>({item:x,def:E.byId(s.config.gear,x.defId)}))
       .filter(x=>u.invSlot==='all'||x.def.slot===u.invSlot)
       .sort((a,b)=>u.invSort==='rank'?b.def.rank-a.def.rank||b.item.plus-a.item.plus:parseInt(b.item.id.split('-').pop(),36)-parseInt(a.item.id.split('-').pop(),36));
-    return `${titleBlock('인벤토리','장비를 장착하고 사용 가능 XP로 강화하세요.',badge('정비 키트 '+fmt(s.kits)+'개','neutral'))}
+    return `${titleBlock('인벤토리','장비를 장착하고 모험 골드로 강화하세요.',badge('정비 키트 '+fmt(s.kits)+'개','neutral'))}
       <section class="panel equipped-panel">${head('shield','착용 중인 장비')}${slotsView()}</section>
       <div class="section-line"><h2>보유 장비 <small>${s.inventory.length}</small></h2>${select('invSort','정렬',[['rank','등급 높은 순'],['new','최근 획득순']],u.invSort)}</div>
       ${DQMarketView.boxList(s,true)}<div class="button-row">${u.discardMode?btn('discardMode','선택 취소','btn soft')+btn('discardPreview',u.discardIds.length+'개 버리기','btn gold','',!u.discardIds.length):btn('discardMode','버리기','btn soft','',!s.inventory.length)}</div>
@@ -3212,12 +3213,12 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
      return '<article class="chest-card"><span class="chest-icon">'+icons[i]+'</span><div><h3>'+name+'</h3><small>보유 '+count+'개</small></div>'+
      (inventory?btn('marketPick','개봉 수량 선택','btn soft','open/'+i,!r.enabled):
        btn('marketPick',t.price+' 다이아 · 구매','btn primary','box/'+i,!r.enabled)+
-       '<details><summary>획득 가능한 보상과 확률</summary>'+M.kinds.map((k,j)=>info(k+(j===0?' '+t.dia+' XP':j===1?' '+t.xp+' XP':''),t.weights[j]+'%')).join('')+
+       '<details><summary>획득 가능한 보상과 확률</summary>'+M.kinds.map((k,j)=>info(k+(j===0?' '+t.dia+' 골드':j===1?' '+t.xp+' 골드':''),t.weights[j]+'%')).join('')+
        info('발톱을 제외한 장비의 등급 확률',DQData.ranks.map((n,j)=>n+' '+M.grades[i][j]+'%').join(' · '))+
        '<p class="hint">같은 등급의 캐릭터 장비, 펫 장비 다섯 부위, 먹이 다섯 종류는 각각 균등하게 선택돼요. 상자마다 한 가지 보상을 받아요.</p></details>')+'</article>';}).join('')+
      (inventory&&!s.boxLots?.length?'<p class="hint">구매한 상자가 이곳에 보관돼요.</p>':'')+'</section>';
  }
- function preview(q,n){if(q.type==='feed')return info('예상 펫 경험치','+'+Math.min(n*q.each,q.feedXP))+
+ function preview(q,n){if(q.type==='feed')return info('먹일 간식 수','+'+Math.min(n*q.each,q.feedXP))+
      info('사용 후 남은 먹이',(q.stock-n)+'개');if(q.type==='open')return info('개봉 수량',n+'개');
    return info('총 구매 가격',q.price*n+' '+q.unit)+info('구매 후 잔액',(q.balance-q.price*n)+' '+q.unit);}
  function order(s,m){const q=M.quote(s,m.id),n=q.limit?1:0,label=q.type==='open'?'개봉':q.type==='feed'?'먹이 주기':'구매';
@@ -3230,7 +3231,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     (skip?'':'<div class="box-stage"><span class="box-lid"></span><span class="box-base">◆</span>'+(rank>=3?'<b class="box-stars">✧　✦　✧</b>':'')+'</div>'+btn('skipBox','연출 건너뛰기','text-btn'))+
     '<h3>'+esc(r.name)+' '+r.n+'개</h3><div class="box-prizes">'+r.rows.map(row=>'<div class="pet-row">'+(row.slot?DQArt.item(row.slot,row.rank):'<span class="chest-icon">'+row.icon+'</span>')+'<strong>'+esc(row.name)+'</strong><span>× '+row.count+'</span></div>').join('')+'</div></section>'+btn('close','확인','btn primary full')];}
  function settings(s){const r=M.rules(s);return '<form class="panel content-panel" data-form="marketRules"><h2>보물상자와 생활 보상 보호</h2>'+select('enabled','보물상자 사용',[['yes','활성화'],['no','비활성화']],r.enabled?'yes':'no')+numberField('reserve','생활 보상용 보호 다이아',r.reserve,0,1e12)+
-    '<p class="hint">보호액은 게임 구매와 패배 차감에서 제외돼요. 실제 보상 교환에는 사용할 수 있어요.</p>'+numberField('daily','세 종류 합산 일일 구매 한도',r.daily,1,999)+numberField('weekly','주간 구매 한도',r.weekly,1,9999)+r.boxes.map((t,i)=>'<details><summary>'+M.names[i]+'</summary>'+numberField('price'+i,'구매 가격',t.price,1,99999)+numberField('dia'+i,'추가 XP 수량 (구매 가격 미만)',t.dia,0,99998)+numberField('xp'+i,'경험치 보상',t.xp,0,99999)+M.kinds.map((k,j)=>numberField('w'+i+j,k+' 확률 (%)',t.weights[j],0,100)).join('')+'</details>').join('')+
+    '<p class="hint">보호액은 게임 구매와 패배 차감에서 제외돼요. 실제 보상 교환에는 사용할 수 있어요.</p>'+numberField('daily','세 종류 합산 일일 구매 한도',r.daily,1,999)+numberField('weekly','주간 구매 한도',r.weekly,1,9999)+r.boxes.map((t,i)=>'<details><summary>'+M.names[i]+'</summary>'+numberField('price'+i,'구매 가격',t.price,1,99999)+numberField('dia'+i,'추가 골드 수량 (구매 가격 미만)',t.dia,0,99998)+numberField('xp'+i,'골드 보상',t.xp,0,99999)+M.kinds.map((k,j)=>numberField('w'+i+j,k+' 확률 (%)',t.weights[j],0,100)).join('')+'</details>').join('')+
     '<p class="hint">확률을 0으로 두면 해당 보상은 제외돼요. 상자별 합계는 100%여야 하며, 이미 구매한 상자는 구매 당시 조건을 유지해요.</p><button class="btn primary">설정 저장</button></form>';}
  globalThis.DQMarketView={boxList,preview,order,results,settings};
 })();
@@ -3258,8 +3259,8 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     const gear=K.bag(s).map(i=>'<article class="panel content-panel">'+info(K.marks[i.slot]+' '+K.title(i)+' +'+i.plus,i.owner?esc(s.companions.book[i.owner].name)+' 착용':'보관 중')+
       (i.slot===2?info('발톱 효과',K.elements[K.element(i)][3]):'')+
       info('내구도',i.hp+' / '+(i.max??100))+info('능력치',statline(K.itemStats(s,i)))+
-      btn(i.owner?'kitOff':'kitWear',i.owner?'해제':'착용','btn soft',i.id,!i.owner&&!target)+btn('kitUp','강화 · '+K.cost(s,i)+' XP','btn soft',i.id,i.plus===5||s.player.freeXp<K.cost(s,i))+btn('kitMend','정비 키트 사용','btn soft',i.id,!s.kits||i.hp===(i.max??100))+btn('kitTrashAsk','버리기','btn soft',i.id,!!i.owner)+'</article>').join('');
-    return ['펫 장비 관리',picker+(target?loadout(s,target):'')+btn('openKitShop','펫 장비 상점으로','btn primary full',target)+'<p class="hint">강화 성공률 '+s.config.rules.chance+'%. 실패 시 XP를 소모하며 보물상자에서 얻은 새 장비는 소멸해요.</p><h3>보유 장비 '+K.bag(s).length+'개</h3>'+gear];
+      btn(i.owner?'kitOff':'kitWear',i.owner?'해제':'착용','btn soft',i.id,!i.owner&&!target)+btn('kitUp','강화 · '+K.cost(s,i)+' 골드','btn soft',i.id,i.plus===5||(s.gold||0)<K.cost(s,i))+btn('kitMend','정비 키트 사용','btn soft',i.id,!s.kits||i.hp===(i.max??100))+btn('kitTrashAsk','버리기','btn soft',i.id,!!i.owner)+'</article>').join('');
+    return ['펫 장비 관리',picker+(target?loadout(s,target):'')+btn('openKitShop','펫 장비 상점으로','btn primary full',target)+'<p class="hint">강화 성공률 '+s.config.rules.chance+'%. 실패 시 골드를 소모하며 보물상자에서 얻은 새 장비는 소멸해요.</p><h3>보유 장비 '+K.bag(s).length+'개</h3>'+gear];
   }
   function catalog(s,u){
     const pets=Object.entries(s.companions?.book||{}).filter(([,v])=>v.bond===100),target=pets.find(([id])=>id===u.kitPet)?.[0]||s.companions?.active||pets[0]?.[0];
@@ -3269,11 +3270,11 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       '<div class="catalog-grid">'+(slot===2?Object.keys(K.elements):DQData.ranks).map((name,index)=>{const rank=slot===2?0:index,i={slot,rank,plus:0,element:slot===2?name:undefined},v=K.itemStats(s,i),cost=K.model(s,slot,rank).price;
         return '<article class="catalog-card">'+(slot===2?K.elements[name][0]:V.rankBadge(rank))+'<div class="item-illustration">'+art(i)+'</div><h3>'+K.title(i)+'</h3><p>'+statline(v)+(slot===2?' · '+K.elements[name][3]:'')+'</p><p class="hint">교체 시 '+Object.keys(labels).map(k=>labels[k]+' '+V.sign(v[k]-old[k])).join(' · ')+'</p>'+btn(slot===2?'marketPick':'buyPetGear',V.diamond(cost)+' 구매','btn primary',slot===2?'claw/'+name:slot+'/'+rank,s.player.diamonds<cost)+'</article>';}).join('')+'</div>'+btn('armory','펫 장비 관리','btn soft',target);
   }
-  function foodShop(s){return '<h2>펫 먹이 상점</h2><div class="catalog-grid">'+DQPets.rules(s).foods.map((f,i)=>'<article class="catalog-card"><h3>'+esc(f.name)+'</h3>'+info('펫 성장 XP',f.xp)+info('보유',DQPets.stable(s).food[i]+'개')+btn('petBuy',f.price+' XP 구매','btn primary',String(i),s.player.freeXp<f.price)+'</article>').join('')+'</div>';}
+  function foodShop(s){return '<h2>펫 먹이 상점</h2><div class="catalog-grid">'+DQPets.rules(s).foods.map((f,i)=>'<article class="catalog-card"><h3>'+esc(f.name)+'</h3>'+info('진화 기록','간식 1개')+info('보유',DQPets.stable(s).food[i]+'개')+btn('petBuy',f.price+' 골드 구매','btn primary',String(i),(s.gold||0)<f.price)+'</article>').join('')+'</div>';}
   function editor(s,id){
     const [slot,rank]=id.split('/').map(Number),m=K.model(s,slot,rank);
     return [(slot===2?'발톱 공통':K.title({slot,rank}))+' 설정','<form data-form="kitRules" data-id="'+id+'">'+Object.entries({price:'가격 (다이아)',...labels}).map(([k,n])=>numberField(k,n,m[k],0,k==='price'?99999:k==='hp'?9999:999)).join('')+
-      numberField('life','모든 신규 펫 장비 내구도',s.config.kitLife??s.config.rules.maxDurability,1,99999)+(s.config.kitCosts||s.config.rules.upgradeCosts).map((v,i)=>numberField('cost'+i,'모든 펫 장비 +'+(i+1)+' 강화 XP',v,0,999999)).join('')+'<button class="btn primary">저장</button></form>'];
+      numberField('life','모든 신규 펫 장비 내구도',s.config.kitLife??s.config.rules.maxDurability,1,99999)+(s.config.kitCosts||s.config.rules.upgradeCosts).map((v,i)=>numberField('cost'+i,'모든 펫 장비 +'+(i+1)+' 강화 골드',v,0,999999)).join('')+'<button class="btn primary">저장</button></form>'];
   }
   function controls(b){
     const x=b.special;if(!x)return '';
@@ -3290,7 +3291,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
   }
   function log(r){
     if(!r||r.heroHit===undefined)return '';
-    return '<p class="battle-log">'+(r.claw?r.claw+' 발톱 · ':'')+(r.petRecovery?'펫 회복 +'+r.petRecovery+' · ':'')+(r.petBlocked?'펫 보호막 흡수 '+r.petBlocked+' · ':'')+(r.petDamage?'펫 피격 '+r.petDamage+' · ':'')+(r.poison?'독 피해 '+r.poison+' · ':'')+(r.absorbed?'보호막 흡수 '+r.absorbed+' · ':'')+'캐릭터 '+r.heroHit+' · 펫 '+r.petHit+(r.ally?' · '+names[r.ally]+' '+r.allyHit:'')+' 피해'+(r.burn?' · 화상 '+r.burn:'')+(r.frozen?' · 빙결로 적 행동 차단':'')+(r.recovery?' · 체력 +'+r.recovery:'')+'</p>';
+    return '<p class="battle-log">'+(r.teamHit?'동료 피해 '+r.teamHit+' · ':'')+(r.claw?r.claw+' 발톱 · ':'')+(r.petRecovery?'펫 회복 +'+r.petRecovery+' · ':'')+(r.petBlocked?'펫 보호막 흡수 '+r.petBlocked+' · ':'')+(r.petDamage?'펫 피격 '+r.petDamage+' · ':'')+(r.poison?'독 피해 '+r.poison+' · ':'')+(r.absorbed?'보호막 흡수 '+r.absorbed+' · ':'')+'캐릭터 '+r.heroHit+' · 펫 '+r.petHit+(r.ally?' · '+names[r.ally]+' '+r.allyHit:'')+' 피해'+(r.burn?' · 화상 '+r.burn:'')+(r.frozen?' · 빙결로 적 행동 차단':'')+(r.recovery?' · 체력 +'+r.recovery:'')+'</p>';
   }
   function settings(s){const r=K.rules(s);return '<form data-form="specialRules" class="panel content-panel"><h3>펫 장비와 특수 능력</h3>'+Object.entries(K.options).map(([k,label])=>numberField(k,label,r[k],k.endsWith('Duration')?1:0,['joint','magic','hero','dragon'].includes(k)?30:k.endsWith('Duration')?30:k==='gearPower'?10:300)).join('')+'<button class="btn primary">특수 능력 설정 저장</button></form><details class="panel content-panel"><summary>부위·등급별 가격과 능력치</summary>'+K.slots.map((n,i)=>'<h4>'+n+'</h4>'+(i===2?['발톱 공통']:DQData.ranks).map((name,j)=>btn('kitEditor',name,'btn soft',i+'/'+j)).join('')).join('')+'</details>';}
   function resident(ally,variant){
@@ -3401,31 +3402,31 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     if(w){const t=pr.types.find(t=>t.id===w.id),aff=DQExp.bond(s,w.id),claw=DQExp.claws[w.id];
       wild='<section class="capture-grid"><div class="capture-scene scene-'+DQExp.zones[w.zone][1]+'"><span class="capture-actor">'+sprite(s,w.id)+'<i>🍪</i></span></div><aside><strong>내 간식</strong>'+
         pr.foods.map((f,i)=>btn('catchPet',esc(f.name)+' ×'+p.food[i]+' · 친밀도 +'+DQExp.gains[i], 'btn soft',w.id+'/'+i+'/'+aff,!p.food[i])).join('')+
-        '<strong>XP 간식 상점</strong>'+pr.foods.map((f,i)=>btn('xpSnack',esc(f.name)+' · '+f.price+' XP'+(s.player.freeXp<f.price?' (XP 부족)':''),'btn soft',String(i),s.player.freeXp<f.price)).join('')+'</aside><footer>'+
+        '<strong>골드 간식 상점</strong>'+pr.foods.map((f,i)=>btn('xpSnack',esc(f.name)+' · '+f.price+' 골드'+((s.gold||0)<f.price?' (골드 부족)':''),'btn soft',String(i),(s.gold||0)<f.price)).join('')+'</aside><footer>'+
         info(esc(t.name),DQData.petRanks[t.rank])+info('공격 / 방어 / 야생 체력',[t.atk,t.def,30+t.rank*20+t.def].join(' / '))+info('특수 능력',DQExp.roles[w.id])+info('친밀도',aff+'%')+info('포획 성공 확률',DQExp.odds(s,w.id)+'%')+btn('tryCapture','길들이기 시도','btn gold full',w.id,e.attempts?.[w.id]===aff)+'</footer></section>';}
     return ['펫 잡기 모험',info('모험 골드',fmt(s.gold||0)+' G')+info('길들이기 방울',e.charms+'개')+btn('buyCharm','방울 구매 · 10 G','btn soft','',(s.gold||0)<10)+
       '<p class="hint">지역을 탐험해 야생 펫을 만나세요. 과자를 주어 친밀도 100%를 채우면 동료가 돼요. 다른 지역에 다녀와도 친밀도는 유지돼요.</p>'+wild+list+btn('petHub','내 펫 도감','btn primary full')];
   }
   function hub(s){
     const r=P.rules(s),p=P.stable(s);
-    return ['펫 보관함',btn('expedition','펫 잡기 모험','btn primary full')+btn('armory','펫 장비 관리','btn soft full')+info('사용 가능 XP',fmt(s.player.freeXp))+
-      '<h3>먹이 상점 · 보관함</h3><div class="food-rack">'+r.foods.map((f,i)=>'<div><strong>'+esc(f.name)+'</strong><small>성장 +'+f.xp+' · 보유 '+p.food[i]+'개</small>'+btn('petBuy',f.price+' XP 구매','btn soft',String(i),s.player.freeXp<f.price)+'</div>').join('')+'</div>'+
+    return ['펫 보관함',btn('expedition','펫 잡기 모험','btn primary full')+btn('armory','펫 장비 관리','btn soft full')+info('사용 가능 골드',fmt((s.gold||0)))+
+      '<h3>먹이 상점 · 보관함</h3><div class="food-rack">'+r.foods.map((f,i)=>'<div><strong>'+esc(f.name)+'</strong><small>보유 '+p.food[i]+'개</small>'+btn('petBuy',f.price+' 골드 구매','btn soft',String(i),(s.gold||0)<f.price)+'</div>').join('')+'</div>'+
       '<h3>펫 수집 도감 · '+Object.values(p.book).filter(v=>v.bond===100).length+' / '+r.types.length+'</h3>'+
-      r.types.map(t=>{const v=p.book[t.id];return '<div class="pet-row">'+sprite(s,t.id)+'<div><strong>'+esc(v?.name||t.name)+'</strong><small>'+DQData.petRanks[t.rank]+' · '+(v?(v.bond===100?'길들임 · Lv.'+v.level:'야생 · 친밀도 '+v.bond+'%'):DQExp.zones.filter((z,i)=>DQExp.pool(s,i).includes(t.id)).map(z=>z[0]).join(' · '))+'</small></div>'+(v?btn('petDetail',p.active===t.id?'동행 중':'돌보기','small-btn ready',t.id):'')+'</div>';}).join('')];
+      r.types.map(t=>{const v=p.book[t.id];return '<div class="pet-row">'+sprite(s,t.id)+'<div><strong>'+esc(v?.name||t.name)+'</strong><small>'+DQData.petRanks[t.rank]+' · '+(v?(v.bond===100?'길들임 · '+P.forms[v.form]:'야생 · 친밀도 '+v.bond+'%'):DQExp.zones.filter((z,i)=>DQExp.pool(s,i).includes(t.id)).map(z=>z[0]).join(' · '))+'</small></div>'+(v?btn('petDetail',p.active===t.id?'동행 중':'돌보기','small-btn ready',t.id):'')+'</div>';}).join('')];
   }
   function detail(s,id){
     const p=P.stable(s),r=P.rules(s),t=r.types.find(t=>t.id===id),v=p.book[id],bonus=P.stats(s,id);
-    return [esc(v.name),'<div class="pet-portrait">'+sprite(s,id)+'</div>'+info(DQData.petRanks[t.rank]+' · '+P.forms[v.form],'Lv. '+v.level)+
-      info('펫 특성',DQExp.roles[id]+' · '+DQExp.text[DQExp.roles[id]])+info('친밀도',v.bond+' / 100')+bar(v.bond,100)+info('펫 경험치',v.level===50?'최대 레벨':v.xp+' / '+P.need(r,v.level))+bar(v.level===50?1:v.xp,v.level===50?1:P.need(r,v.level),'experience')+
-      info('다음 진화',v.form===4?'최종 진화 완료':'Lv. '+r.evol[v.form+1])+info(v.bond===100?'동행 보너스':'길들인 후 기본 보너스','공격 +'+(v.bond===100?bonus.atk:t.atk)+' · 방어 +'+(v.bond===100?bonus.def:t.def))+
+    return [esc(v.name),'<div class="pet-portrait">'+sprite(s,id)+'</div>'+info(DQData.petRanks[t.rank]+' · '+P.forms[v.form],P.forms[v.form])+
+      info('펫 특성',DQExp.roles[id]+' · '+DQExp.text[DQExp.roles[id]])+info('친밀도',v.bond+' / 100')+bar(v.bond,100)+info('먹인 간식',(v.snacks??(v.form?r.evol[v.form]:0))+'개')+
+      info('다음 진화',v.form===4?'최종 진화 완료':'간식 누적 '+r.evol[v.form+1]+'개')+info(v.bond===100?'동행 보너스':'길들인 후 기본 보너스','공격 +'+(v.bond===100?bonus.atk:t.atk)+' · 방어 +'+(v.bond===100?bonus.def:t.def))+
       (v.bond===100?btn('petEquip',p.active===id?'동행 해제':'동행하기','btn primary',id)+'<form data-form="petName" data-id="'+id+'">'+field('name','펫 이름',v.name,{attrs:'maxlength="20"'})+'<button class="btn soft">이름 저장</button></form>':'')+
-      (v.bond===100?DQSpecialView.loadout(s,id):'')+btn('armory','펫 장비 관리','btn soft full',id)+btn('openKitShop','펫 장비 상점','btn soft full',id)+'<h3>먹이 주기</h3><div class="food-rack">'+r.foods.map((f,i)=>btn('petFeed',esc(f.name)+' · '+p.food[i]+'개','btn soft',id+'/'+i,!p.food[i]||v.level===50)).join('')+'</div>'+btn('petHub','보관함과 먹이 상점','btn soft full')];
+      (v.bond===100?DQSpecialView.loadout(s,id):'')+btn('armory','펫 장비 관리','btn soft full',id)+btn('openKitShop','펫 장비 상점','btn soft full',id)+'<h3>먹이 주기</h3><div class="food-rack">'+r.foods.map((f,i)=>btn('petFeed',esc(f.name)+' · '+p.food[i]+'개','btn soft',id+'/'+i,!p.food[i]||v.form===4)).join('')+'</div>'+btn('petHub','보관함과 먹이 상점','btn soft full')];
   }
   function admin(s){
     const r=P.rules(s);
     return '<form class="panel content-panel" data-form="petRules"><h2>펫과 먹이 설정</h2>'+r.types.map(t=>'<details><summary>'+esc(t.name)+'</summary>'+field(t.id+'Name','종류 이름',t.name,{attrs:'maxlength="30"'})+select(t.id+'rank','등급',DQData.petRanks.map((n,i)=>[String(i),n]),String(t.rank))+numberField(t.id+'atk','기본 공격',t.atk,0,999)+numberField(t.id+'def','기본 방어',t.def,0,999)+numberField(t.id+'stage','탐험 위치 (변경 시 1~4 숲, 5~8 동굴, 9~12 설원, 13~16 화산, 17~20 섬)',t.stage,1,20)+'</details>').join('')+
-      r.foods.map((f,i)=>'<details><summary>'+esc(f.name)+'</summary>'+numberField('price'+i,'가격 (사용 가능 XP)',f.price,0,99999)+numberField('xp'+i,'펫 경험치',f.xp,1,99999)+'</details>').join('')+
-      numberField('base','첫 레벨업 필요 XP',r.base,1,99999)+numberField('step','레벨마다 증가하는 필요 XP',r.step,1,99999)+r.evol.slice(1).map((n,i)=>numberField('evol'+(i+1),P.forms[i+1]+' 진화 레벨',n,2,50)).join('')+'<button class="btn primary">펫 설정 저장</button></form>';
+      r.foods.map((f,i)=>'<details><summary>'+esc(f.name)+'</summary>'+numberField('price'+i,'가격 (사용 가능 골드)',f.price,0,99999)+'</details>').join('')+
+      r.evol.slice(1).map((n,i)=>numberField('evol'+(i+1),P.forms[i+1]+' 진화 간식 수',n,2,50)).join('')+'<button class="btn primary">펫 설정 저장</button></form>';
   }
   globalThis.DQPetView={sprite,hub,detail,admin,expedition};
 })();
@@ -3443,7 +3444,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     function review(type,r,body,short=false){
       return `<div class="review-row"><div><strong>${esc(r.name)}${type==='order'?' ×'+r.qty:''}</strong><small>${time(r.at)}${r.note?' · '+esc(r.note):''}</small><div class="row-meta">${body}</div></div><div class="btn-pair">${btn(type+'Reject','거절','small-btn subtle',r.id)}${btn(type+'Approve','승인','small-btn ready',r.id,short)}</div></div>`;
     }
-    return panel('미션 완료 신청','scroll',qs.length?qs.map(q=>review('quest',q,diamond(q.diamonds)+xp(q.xp))).join(''):'<p class="hint">승인을 기다리는 미션이 없습니다.</p>',badge(qs.length+'건','level'))+
+    return panel('미션 완료 신청','scroll',qs.length?qs.map(q=>review('quest',q,diamond(q.diamonds))).join(''):'<p class="hint">승인을 기다리는 미션이 없습니다.</p>',badge(qs.length+'건','level'))+
       panel('실제 보상 교환 신청','gift',os.length?os.map(o=>review('order',o,diamond(o.cost)+(s.player.diamonds<o.cost?'<span class="warn">현재 잔액 부족</span>':''),s.player.diamonds<o.cost)).join(''):'<p class="hint">승인을 기다리는 교환 신청이 없습니다.</p>',badge(os.length+'건','level'));
   }
   function vouchers(s){
@@ -3456,15 +3457,15 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       panel('실제 사용 기록','history',s.uses.length?s.uses.slice().reverse().map(v=>info(`${esc(v.name)}<small>${time(v.at)}</small>`,v.type==='screen'?duration(v.amount):v.amount+'장')).join(''):'<p class="hint">아직 사용 기록이 없습니다.</p>');
   }
   function funds(s){
-    return panel('재화 조정','gem',info('공통 다이아 잔액',diamond(s.player.diamonds))+info('누적 / 사용 가능 XP',fmt(s.player.totalXp)+' / '+fmt(s.player.freeXp))+
-      form('adjust',`<p class="hint">지급량은 양수, 차감량은 음수로 입력하세요. XP를 지급할 때는 두 XP 칸에 같은 값을 입력하세요.</p>
-      <div class="form-grid">${numberField('diamonds','다이아 차감',0,-999999,0)}${numberField('total','누적 XP 증감',0,-999999,999999)}${numberField('free','사용 가능 XP 증감',0,-999999,999999)}</div>${field('reason','조정 사유','부모님 지급',{attrs:'maxlength="60"'})}`,'조정 적용'));
+    return panel('재화 조정','gem',info('공통 다이아 잔액',diamond(s.player.diamonds))+info('모험 골드',fmt(s.gold||0))+
+      form('adjust',`<p class="hint">지급량은 양수, 차감량은 음수로 입력하세요.</p>
+      <div class="form-grid">${numberField('diamonds','다이아 차감',0,-999999,0)}${numberField('free','모험 골드 증감',0,-999999,999999)}</div>${field('reason','조정 사유','부모님 지급',{attrs:'maxlength="60"'})}`,'조정 적용'));
   }
   function ruleForm(s){
     const r=s.config.rules, names=[['maxDurability','신규 장비 기본 내구도',1],['wear','전투 1회당 내구도 감소',0],['chance','강화 성공 확률(%)',0,100],['kitPrice','정비 키트 가격(다이아)',0],['kitRepair','키트 1개의 회복량',1]];
     const growth=[['levelBase','첫 레벨업 필요 XP',1],['levelStep','레벨별 추가 필요 XP',0],['baseHp','기본 체력',1],['baseAtk','기본 공격력',1],['baseDef','기본 방어력',0],['growthHp','레벨당 체력 증가',0],['growthAtk','레벨당 공격력 증가',0],['growthDef','레벨당 방어력 증가',0]];
     const list=items=>`<div class="form-grid">${items.map(([k,n,min,max])=>numberField(k,n,r[k],min,max||99999)).join('')}</div>`;
-    return panel('강화 · 내구도 · 성장','sliders',form('rules',list(names)+`<h3>단계별 강화</h3><div class="upgrade-table"><b>단계</b><b>비용(XP)</b><b>주 능력치 증가량</b>${r.upgradeCosts.map((c,i)=>`<strong>+${i+1}</strong>${numberField('cost'+i,'+'+(i+1)+' 비용',c,0,999999)}${numberField('gain'+i,'+'+(i+1)+' 증가량',r.upgradeGains[i],0,999999)}`).join('')}</div><h3>레벨과 능력치</h3>${list(growth)}<h3>용돈 운영</h3>${select('allowanceMode','교환한 용돈 처리',[['extra','기존 용돈에 추가'],['replace','기존 용돈을 대체']],r.allowanceMode)}`,'운영 수치 저장'));
+    return panel('강화 · 내구도 · 성장','sliders',form('rules',list(names)+`<h3>단계별 강화</h3><div class="upgrade-table"><b>단계</b><b>비용(골드)</b><b>주 능력치 증가량</b>${r.upgradeCosts.map((c,i)=>`<strong>+${i+1}</strong>${numberField('cost'+i,'+'+(i+1)+' 비용',c,0,999999)}${numberField('gain'+i,'+'+(i+1)+' 증가량',r.upgradeGains[i],0,999999)}`).join('')}</div><h3>기본 능력치</h3>${list(growth.filter(([k])=>k.startsWith('base')))}<h3>용돈 운영</h3>${select('allowanceMode','교환한 용돈 처리',[['extra','기존 용돈에 추가'],['replace','기존 용돈을 대체']],r.allowanceMode)}`,'운영 수치 저장'));
   }
   function content(s,u){
     const group=u.adminContent;
@@ -3474,26 +3475,26 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     else if(group==='rules')body=ruleForm(s);
     else if(group==='missions'||group==='rewards'){
       const mission=group==='missions',list=mission?s.config.missions:s.config.rewards,act=mission?'editQuest':'editReward';
-      body=panel(mission?'생활 미션 목록':'실제 보상 목록',mission?'scroll':'gift',list.map(row=>`<div class="review-row"><div><strong>${esc(row.name)}</strong><small>${mission?V.groupNames[row.group]+' · 다이아 '+fmt(row.diamonds)+' · XP '+fmt(row.xp):V.rewardNames[row.type]+' · 다이아 '+fmt(row.cost)}</small></div>${btn(act,'수정','small-btn subtle',row.id)}</div>`).join('')||'<p class="hint">등록된 항목이 없습니다.</p>',btn(act,I('plus')+(mission?' 미션 추가':' 보상 추가'),'small-btn ready'));
+      body=panel(mission?'생활 미션 목록':'실제 보상 목록',mission?'scroll':'gift',list.map(row=>`<div class="review-row"><div><strong>${esc(row.name)}</strong><small>${mission?V.groupNames[row.group]+' · 다이아 '+fmt(row.diamonds):V.rewardNames[row.type]+' · 다이아 '+fmt(row.cost)}</small></div>${btn(act,'수정','small-btn subtle',row.id)}</div>`).join('')||'<p class="hint">등록된 항목이 없습니다.</p>',btn(act,I('plus')+(mission?' 미션 추가':' 보상 추가'),'small-btn ready'));
     }else{
       const gear=group==='gear',list=gear?s.config.gear:s.config.monsters;
       body=panel(gear?'장비 가격과 능력치':'몬스터 능력치',gear?'sword':'swords',
-        form(gear?'pickGear':'pickMonster',select('id',gear?'장비 선택':'몬스터 선택',list.map(x=>[x.id,(gear?(x.origin==='drop'?'[모험] ':'[상점] ')+'['+D.ranks[x.rank]+'] ':'Lv.'+x.level+' ')+x.name]),list[0]?.id),'설정 열기'));
+        form(gear?'pickGear':'pickMonster',select('id',gear?'장비 선택':'몬스터 선택',list.map(x=>[x.id,(gear?(x.origin==='drop'?'[모험] ':'[상점] ')+'['+D.ranks[x.rank]+'] ':'')+x.name]),list[0]?.id),'설정 열기'));
     }
     return tabBar([['missions','미션'],['rewards','보상'],['gear','장비'],['monsters','몬스터'],['rules','성장·강화'],['pets','펫'],['boxes','보물상자']],'adminContent',group)+body;
   }
   function ledger(s,kind='all'){
-    const rows=s.ledger.filter(x=>kind==='dia'?x.diamonds!==0:kind==='xp'?x.total!==0||x.free!==0:true);
-    return rows.length?`<div class="ledger">${rows.slice().reverse().map(x=>`<div class="ledger-row"><div><strong>${esc(x.reason)}</strong><small>${time(x.at)} · 잔액 ${fmt(x.balance)} 다이아</small></div><div>${x.diamonds?`<b class="dia">${I('gem')}${sign(x.diamonds)}</b>`:''}${x.total||x.free?`<small class="xp">누적 ${sign(x.total)} / 사용 가능 ${sign(x.free)} XP</small>`:''}${!x.diamonds&&!x.total&&!x.free?'<small>변동 없음</small>':''}</div></div>`).join('')}</div>`:'<p class="hint">이 조건에 해당하는 재화 내역이 없습니다.</p>';
+    const rows=s.ledger.filter(x=>kind==='dia'?x.diamonds!==0:kind==='xp'?!!x.gold:true);
+    return rows.length?`<div class="ledger">${rows.slice().reverse().map(x=>`<div class="ledger-row"><div><strong>${esc(x.reason)}</strong><small>${time(x.at)} · 잔액 ${fmt(x.balance)} 다이아</small></div><div>${x.diamonds?`<b class="dia">${I('gem')}${sign(x.diamonds)}</b>`:''}${x.gold?`<small>모험 골드 ${sign(x.gold)}</small>`:''}${!x.diamonds&&!x.gold&&!x.total&&!x.free?'<small>변동 없음</small>':''}</div></div>`).join('')}</div>`:'<p class="hint">이 조건에 해당하는 재화 내역이 없습니다.</p>';
   }
   function records(s,u){
     const ref=u.recordDate||E.dateKey(),week=u.recordPeriod==='week';
     const qs=s.questLog.filter(q=>week?E.weekKey(q.day)===E.weekKey(ref):q.day===ref);
     const approved=qs.filter(q=>q.status==='approved');
     return panel('미션 수행 기록','scroll',`<form data-form="filterRecords" class="compact-form">${field('day','기준 날짜',ref,{type:'date'})}${select('period','기간',[['day','일별'],['week','주별(월~일)']],u.recordPeriod)}${submit('조회','btn soft')}</form>`+
-      info('승인 / 전체 신청',approved.length+' / '+qs.length)+info('승인한 미션 보상',diamond(approved.reduce((n,q)=>n+q.diamonds,0))+' '+xp(approved.reduce((n,q)=>n+q.xp,0)))+
+      info('승인 / 전체 신청',approved.length+' / '+qs.length)+info('승인한 미션 보상',diamond(approved.reduce((n,q)=>n+q.diamonds,0)))+
       qs.slice().reverse().map(q=>info(`${esc(q.name)}<small>${q.day}</small>`,{pending:'승인 대기',approved:'승인',rejected:'거절'}[q.status])).join(''))+
-      panel('재화 획득·사용 내역','history',tabBar([['all','전체'],['dia','다이아'],['xp','경험치']],'ledgerKind',u.ledgerKind)+ledger(s,u.ledgerKind));
+      panel('재화 획득·사용 내역','history',tabBar([['all','전체'],['dia','다이아'],['xp','골드']],'ledgerKind',u.ledgerKind)+ledger(s,u.ledgerKind));
   }
   function dataPage(s){
     return panel('백업과 복원','folder',`<p class="hint">이 브라우저의 ${s.mode==='test'?'연습':'실제 플레이'} 진행 상황과 운영 설정을 JSON 파일로 보관합니다. 복원할 때 이 기기의 부모님 PIN을 유지합니다.</p><div class="button-row">${btn('backup','JSON 백업 저장','btn primary')}${DQStore.previousBackup()?btn('priorBackup','확장 전 기록 저장','btn soft'):''}${btn('restorePick','백업 파일 복원','btn soft')}</div>`)+
@@ -3513,7 +3514,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       const q=E.byId(ctx.missions,id)||{name:'특별 미션 성공',group:'special',diamonds:5,xp:50};
       const group=id?`<input type="hidden" name="group" value="${esc(q.group)}">`+info('미션 종류',V.groupNames[q.group]):
         select('group','미션 종류',[['special','특별 · 한 번'],['daily','일일 · 매일'],['weekly','주간 · 토요일']],q.group);
-      return [id?'미션 수정':'새 미션 등록',form('saveQuest',field('name','미션 이름',q.name,{attrs:'maxlength="60"'})+group+`<div class="form-grid">${numberField('diamonds','보상 다이아',q.diamonds)}${numberField('xp','보상 XP',q.xp,0,999999)}</div>`,'미션 저장',id)+(id?btn('confirmDeleteQuest','미션 삭제','text-btn warn',id):'')];
+      return [id?'미션 수정':'새 미션 등록',form('saveQuest',field('name','미션 이름',q.name,{attrs:'maxlength="60"'})+group+`<div class="form-grid">${numberField('diamonds','보상 다이아',q.diamonds)}</div>`,'미션 저장',id)+(id?btn('confirmDeleteQuest','미션 삭제','text-btn warn',id):'')];
     }
     if(kind==='editReward'){
       const v=E.byId(ctx.rewards,id)||{name:'',cost:5,type:'custom'};
@@ -3525,9 +3526,73 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
         `<div class="form-grid">${['hp','atk','def'].map(k=>numberField(k,V.labels[k],g.stats[k])).join('')}</div>`,'장비 저장',id)];
     }
     const m=E.byId(ctx.monsters,id);
-    return ['몬스터 설정',form('saveMonster',field('name','몬스터 이름',m.name,{attrs:'maxlength="60"'})+`<div class="form-grid">${[['level','레벨',1],['hp','체력',1],['atk','공격력',0],['def','방어력',0],['xp','처치 XP',0]].map(([k,n,min])=>numberField(k,n,m[k],min,999999)).join('')}</div>`,'몬스터 저장',id)];
+    return ['몬스터 설정',form('saveMonster',field('name','몬스터 이름',m.name,{attrs:'maxlength="60"'})+`<div class="form-grid">${[['hp','체력',1],['atk','공격력',0],['def','방어력',0]].map(([k,n,min])=>numberField(k,n,m[k],min,999999)).join('')}</div>`,'몬스터 저장',id)];
   }
   globalThis.DQAdmin={page,ledger,editor};
+})();
+
+</script>
+<script>
+(() => {
+  const direct=n=>[0,7,8].includes(n);
+  const descriptions={0:'왼쪽·오른쪽으로 길을 바꾸고 통나무는 점프, 가로대는 슬라이딩하세요.',7:'과녁을 겨냥해 화면을 누른 뒤 아래로 당겼다가 놓으세요.',8:'길 위 쓰레기를 누른 뒤 알맞은 분리수거함을 누르세요.'};
+  function markup(r){return '<p>'+descriptions[r.n]+'</p><canvas class="arc-canvas" aria-label="'+descriptions[r.n]+'"></canvas>'+(r.n===0?'<div class="arc-pad">'+['←','점프','슬라이딩','→'].map((s,i)=>'<button type="button" data-runner="'+i+'">'+s+'</button>').join('')+'</div>':'');}
+  function mount(canvas,r,report){
+    const ctx=canvas.getContext('2d'),W=420,H=320,dpr=Math.min(2,devicePixelRatio||1);
+    canvas.width=W*dpr;canvas.height=H*dpr;ctx.scale(dpr,dpr);
+    let start=performance.now(),lane=0,stance='',until=0,drag,shot,picked=false,locked=false;
+    const item=(r.seed+r.step)%4,region=Math.floor(r.step/2)%4,trash=['🧴','🥫','📰','🛍️'],bins=['페트병','캔','종이','비닐'];
+    function send(ok){if(!locked){locked=true;report(ok?'pass':'miss');}}
+    const word=(s,x,y,size,color='#fff')=>{ctx.fillStyle=color;ctx.font='bold '+size+'px system-ui';ctx.textAlign='center';ctx.fillText(s,x,y);};
+    function poly(points,color){ctx.fillStyle=color;ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fill();}
+    function circle(x,y,rad,color){ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,rad,0,Math.PI*2);ctx.fill();}
+    const target=t=>[210+110*Math.sin(t*.0013+r.seed),95+23*Math.cos(t*.0017)];
+    const groundY=130;
+    function scene(t,zone,offset=0){
+      const sky=ctx.createLinearGradient(0,0,0,190);sky.addColorStop(0,['#86cffa','#82e6e8','#96d2b7','#9fbfe5'][zone]);sky.addColorStop(1,'#fff0d0');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+      circle(340,41,22,'#ffedab');poly([[0,132],[76,75],[123,104],[199,65],[286,115],[346,78],[420,111],[420,145],[0,145]],'#659384');
+      ctx.fillStyle=['#75a258','#e8c889','#527a50','#91a29d'][zone];ctx.fillRect(0,groundY,W,H);
+      poly([[196-offset*.1,130],[225-offset*.1,130],[452-offset,320],[-32-offset,320]],zone===1?'#d3ae72':'#bfa57f');
+      for(let i=0;i<6;i++){const z=((t*.00018+i/6)%1)**1.6;const y=132+z*182;for(const sign of [-1,1])word(['🌳','🌴','🌲','🏢'][zone],210+sign*(27+z*235)-offset*z,y,9+z*55);ctx.fillStyle='#f7dda9';ctx.fillRect(209-offset*z,y,2+z*3,1+z*7);}
+    }
+    function runner(x){if(x===0||x===3)lane=Math.max(-1,Math.min(1,lane+(x===0?-1:1)));else{stance=x===1?'jump':'slide';until=performance.now()+750;}}
+    canvas.parentElement.querySelectorAll('[data-runner]').forEach(b=>b.onpointerdown=e=>{e.preventDefault();runner(Number(b.dataset.runner));});
+    const point=e=>{const b=canvas.getBoundingClientRect();return [(e.clientX-b.left)*W/b.width,(e.clientY-b.top)*H/b.height];};
+    const litter=t=>[76+((r.seed%160+r.step*73)%255)+Math.sin(t*.001)*12,202+Math.sin(t*.002)*6];
+    canvas.onpointerdown=e=>{if(locked)return;canvas.setPointerCapture(e.pointerId);const [x,y]=point(e);
+      if(r.n===7&&!shot)drag={x,y,py:y,ty:y,tx:x};
+      if(r.n===8){const [lx,ly]=litter(performance.now());if(!picked&&Math.hypot(x-lx,y-ly)<34)picked=true;else if(picked&&y>259)send(Math.min(3,Math.floor(x/105))===item);}
+    };
+    canvas.onpointermove=e=>{if(drag){const [x,y]=point(e);drag.tx=drag.x-(x-drag.x)*.45;drag.py=y;}};
+    canvas.onpointercancel=()=>{drag=null;};
+    canvas.onpointerup=e=>{if(!drag)return;const [x,y]=point(e),pull=y-drag.y;if(pull>=14){shot={start:performance.now(),x:drag.x-(x-drag.x)*.45,y:drag.y+Math.max(0,45-pull)*.6};}drag=null;};
+    function paint(t){
+      if(!canvas.isConnected||locked)return;ctx.clearRect(0,0,W,H);
+      const elapsed=t-start;
+      if(r.n===0){
+        const active=t<until?stance:'',z=Math.min(1,elapsed/3200),type=(r.seed+r.step)%3,obLane=(r.seed+r.step*5)%3-1;
+        ctx.save();ctx.translate(0,active==='jump'?16:active==='slide'?-14:0);scene(t,0,lane*90);
+        const ox=210+(obLane-lane)*95*z,oy=138+z*z*157;word(['🪵','🚧','🪨'][type],ox,oy,12+61*z);ctx.restore();
+        word(['통나무','낮은 가로대','바위'][type],210,27,17,'#14374a');word(active==='jump'?'⬆':active==='slide'?'⬇':'',210,284,20);
+        if(z===1)send(lane!==obLane||(type===0&&active==='jump')||(type===1&&active==='slide'));
+      }else if(r.n===7){
+        scene(t,0);const [x,y]=target(t);for(const [sz,col] of [[31,'#f7e8c9'],[23,'#d25841'],[15,'#f0c358'],[6,'#903b35']])circle(x,y,sz,col);
+        const pull=drag?Math.max(0,Math.min(60,drag.py-drag.y)):0;
+        ctx.strokeStyle='#69472c';ctx.lineWidth=6;ctx.beginPath();ctx.arc(210,255,61,.15*Math.PI,.85*Math.PI);ctx.stroke();
+        ctx.strokeStyle='#eddec6';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(155,283);ctx.lineTo(210,275+pull*.55);ctx.lineTo(265,283);ctx.stroke();
+        if(drag)word('⊕',drag.tx,drag.y,25,'#254746');
+        if(shot){const u=Math.min(1,(t-shot.start)/360);const at=k=>[210+(shot.x-210)*k,282+(shot.y-282)*k-36*Math.sin(Math.PI*k)];ctx.beginPath();for(let i=0;i<=12;i++){const pt=at(u*i/12);if(i)ctx.lineTo(...pt);else ctx.moveTo(...pt);}ctx.strokeStyle='#ffe6aa';ctx.stroke();const pt=at(u);word('➶',...pt,24,'#713e22');
+          if(u===1){if(shot.hit===undefined){const impact=target(shot.start+360);shot.hit=Math.hypot(shot.x-impact[0],shot.y-impact[1])<=32;}word(shot.hit?'✴ 명중!':'빗나감',shot.x,shot.y,24,'#b74021');if(t-shot.start>750)send(shot.hit);}}
+      }else{
+        scene(t,region);word(['공원','해변','숲','도시'][region]+' · 줍깅',210,24,17,'#154443');
+        for(let i=0;i<8-r.step;i++)word('▫',23+(i*85)%385,159+(i*27)%72,12,'#837b70');
+        const [x,y]=litter(t);if(!picked)word(trash[item],x,y+12,40);else word(trash[item]+' 분리배출',210,241,19,'#16422c');
+        bins.forEach((name,i)=>{ctx.fillStyle=['#3e8cba','#827f9f','#a4804e','#478a63'][i];ctx.fillRect(i*105+3,259,99,58);word(name,i*105+52,296,17);});
+      }requestAnimationFrame(paint);
+    }requestAnimationFrame(paint);
+  }
+  function mark(m){const form=/dragon|wyvern|bird|phoenix/i.test(m.id)?['날개',73,44]:/slime|orb|wisp/i.test(m.id)?['중심핵',50,55]:m.role==='bulwark'?['관절',37,68]:['몸통',51,48];return '<span class="weak-mark" style="left:'+form[1]+'%;top:'+form[2]+'%" title="약점 · '+form[0]+'">◎<small>'+form[0]+'</small></span>';}
+  globalThis.DQField={direct,markup,mount,mark};
 })();
 
 </script>
@@ -3538,7 +3603,8 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
    const [page='map',raw='0',floor='0',tool='-1']=String(m.id||'map/0').split('/'),w=Number(raw),f=F.read(s),world=F.worlds[w]||F.worlds[0],home=f.homes[w],clock=F.event(Date.now());
    const go=(p,label,id=w)=>btn('frontHub',label,'btn soft',p+'/'+id);
    const doIt=(key,label,locked=false)=>btn('frontAction',label,'btn soft',key,locked);
-   let body='<nav class="front-nav">'+[['map','세계 지도'],['arcade','미니게임'],['events','이벤트'],['visit','내 집'],['shop','세계 상점']].map(([p,l])=>go(p,l)).join('')+'</nav>';
+   let body='<nav class="front-nav">'+[['map','세계 지도'],['arcade','미니게임'],['events','이벤트'],['visit','내 집'],['shop','세계 상점'],['party','동료']].map(([p,l])=>go(p,l)).join('')+'</nav>';
+   if(page==='party'){body+=info('전투 팀','플레이어 1명 + 동료 '+(f.team?.length||0)+'/4명')+F.crew.map(([name,icon,cost,atk,desc],i)=>'<article>'+info(icon+' '+name,desc)+(f.roster?.includes(i)?doIt('party/'+i,f.team.includes(i)?'대기시키기':'팀에 넣기',!f.team.includes(i)&&f.team.length===4):doIt('recruit/'+i,'영입 · '+cost+' 💎'))+'</article>').join('');}
    if(page==='map'){
      body+='<div class="front-worlds">'+F.worlds.map(([name,icon,color],i)=>btn('frontHub',icon+' '+name+(f.cleared>=4*i+4?' ✓':f.cleared<4*i?' 🔒':''),'btn '+(w===i?'primary':'soft'),'map/'+i,f.cleared<i*4)).join('')+'</div>';
      body+='<div class="front-landscape scene-'+DQData.stages[[0,1,5,3,2,14,13,16,11,19][w]].id+'"><strong>'+world[1]+' '+world[0]+'</strong></div>'+info('세계 탐험',f.cleared+' / 40')+[0,1,2,3].map(j=>btn('frontBattle',world[3+Math.floor(j/2)]+' · '+(j===3?'보스 '+world[5]:(j+1)+'단계'),'btn gold',String(4*w+j),4*w+j>f.cleared)).join('');
@@ -3576,16 +3642,16 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
    }
    if(page==='events'){
      body+=info(clock.season+' · '+clock.day,F.festivals[clock.type])+ '<p>한국 시간 자정에 이벤트가 바뀌어요.</p>';
-     if(clock.type===4)body+=info('세계 탐험','오늘의 전투 XP 두 배');
+     if(clock.type===4)body+=info('세계 탐험','오늘의 세계 전투 골드 두 배');
      else body+=clock.type<2?btn('frontEvent','이벤트 몬스터 도전','btn gold',String(w),f.events[clock.day]):doIt('festival','이벤트 미니게임 시작',f.events[clock.day]);
    }
    if(page==='arcade'){
      if(!f.run){
        const last=f.lastGame;
-       if(last)body+='<section class="arc-score" aria-label="최근 결과"><strong>'+F.games[last.n]+' · 종료 ('+last.status+')</strong>'+info('최종 점수',last.score+'점')+info('받은 보상',last.xp+' XP'+last.loot)+'</section>';
-       body+='<p>시작 대기 · 시작 점수 0점 · 성공 시 기본 8 XP (일일 한도 적용)</p>'+F.games.map((n,i)=>doIt('mini/'+i,n+' 시작')).join('');
+       if(last)body+='<section class="arc-score" aria-label="최근 결과"><strong>'+F.games[last.n]+' · 종료 ('+last.status+')</strong>'+info('최종 점수',last.score+'점')+'</section>';
+       body+=info('누적 플레이 점수',(f.arcPoints??f.lastGame?.score??0)+'점')+'<p>시작 대기 · 시작 점수 0점</p>'+F.games.map((n,i)=>doIt('mini/'+i,n+' 시작')).join('');
      }else{const r=f.run,p=F.challenge(r,Date.now());
-       body+='<section class="arc-score"><strong>'+F.games[r.n]+' · 진행 중</strong>'+info('현재 점수',F.score(r)+'점')+info('성공 보상',Math.min(Math.ceil(8*(F.has(s,12)?1.1:1)),100-(f.pay?.day===clock.day?f.pay.xp:0))+' XP'+(r.n===2?'':' · 희귀 보상 기회'))+doIt('quit','게임 종료')+'</section>'+info('목표',p.prompt)+'<div class="front-meter" data-front-clock></div><div class="front-grid" style="--cols:'+(r.n===4?4:3)+'">'+p.labels.map((t,i)=>doIt('play/'+i,t,p.moves&&!p.moves.includes(i))).join('')+'</div>';
+       body+='<section class="arc-score"><strong>'+F.games[r.n]+' · 진행 중</strong>'+info('현재 점수',F.score(r)+'점')+doIt('quit','게임 종료')+'</section>'+(DQField.direct(r.n)?DQField.markup(r):info('목표',p.prompt)+'<div class="front-meter" data-front-clock></div><div class="front-grid" style="--cols:'+(r.n===4?4:3)+'">'+p.labels.map((t,i)=>doIt('play/'+i,t,p.moves&&!p.moves.includes(i))).join('')+'</div>');
      }
    }
    return [world[1]+' '+world[0],'<section class="front-panel" style="--realm:'+world[2]+'">'+body+'</section>'];
@@ -3606,7 +3672,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
   const D=DQData,E=DQEngine,A=DQArt,I=DQIcon,V=DQView;
   const {esc,fmt,sign,time,duration,diamond,xp,badge,btn,iconBtn,head,info,bar,heroProps,field,numberField,select,submit}=V;
   const safeTitle=(id,s)=>s.config.gear.find(x=>x.id===id)?.name||'없음';
-  const failure=g=>g.origin==='shop'?'실패하면 사용한 XP를 잃어요. 장비와 기존 강화 단계는 유지돼요.':'실패하면 사용한 XP와 이 장비를 잃어요. 보물상자에서 다시 획득할 수 있어요.';
+  const failure=g=>g.origin==='shop'?'실패하면 사용한 골드를 잃어요. 장비와 기존 강화 단계는 유지돼요.':'실패하면 사용한 골드와 이 장비를 잃어요. 보물상자에서 다시 획득할 수 있어요.';
   const support=(ic,name,text,act)=>btn(act,`<span class="tile-icon blue">${I(ic)}</span><span><strong>${name}</strong><small>${text}</small></span>${I('chevron')}`,'settings-row');
   function settings(s){
     return ['게임 설정',support('lock','부모님 관리',DQStore.hasPin()?'PIN 입력 후 승인과 운영 설정':'처음 사용할 부모님 PIN 설정','guardian')+
@@ -3649,17 +3715,17 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     const item=E.byId(s.inventory,m.id),g=E.byId(s.config.gear,item.defId),r=s.config.rules,cost=r.upgradeCosts[item.plus];
     const main=D.slots.find(x=>x.id===g.slot).main,old=E.itemStats(s,item)[main];
     return ['장비 강화',`<div class="detail-item rank-${g.rank}">${A.item(g.slot,g.rank)}<div>${V.rankBadge(g.rank)}<h3>${esc(g.name)} +${item.plus} → +${item.plus+1}</h3></div></div>
-      ${info('성공 확률 / 실패 확률',r.chance+'% / '+(100-r.chance)+'%')}${info('성공 시 '+V.labels[main],fmt(old)+' → '+fmt(old+r.upgradeGains[item.plus]))}${info('강화 비용',xp(cost))}${info('사용 가능 XP',xp(s.player.freeXp))}
-      <p class="notice ${g.origin==='drop'?'warn':''}">${failure(g)} 누적 XP와 캐릭터 레벨은 유지돼요.</p>${btn('upgrade','강화 도전 · '+fmt(cost)+' XP','btn gold full',item.id,s.player.freeXp<cost)}`];
+      ${info('성공 확률 / 실패 확률',r.chance+'% / '+(100-r.chance)+'%')}${info('성공 시 '+V.labels[main],fmt(old)+' → '+fmt(old+r.upgradeGains[item.plus]))}${info('강화 비용',xp(cost))}${info('사용 가능 골드',xp((s.gold||0)))}
+      <p class="notice ${g.origin==='drop'?'warn':''}">${failure(g)}</p>${btn('upgrade','강화 도전 · '+fmt(cost)+' 골드','btn gold full',item.id,(s.gold||0)<cost)}`];
   }
   function upgradeResult(r){
-    return [r.success?'강화 성공!':'강화 실패',`<div class="result-art ${r.success?'success-pop':'fail-pop'}">${A.item(r.slot,r.rank)}</div><p class="result-title">${esc(r.name)} ${r.destroyed?'소멸':'+'+r.plus}</p><p class="center muted">${r.success?'장비 능력치가 올랐어요.':r.destroyed?'모험 전용 장비가 사라졌어요.':'장비와 기존 강화 단계가 유지됐어요.'} 사용 XP ${fmt(r.cost)}.</p>${btn('close','확인','btn primary full')}`];
+    return [r.success?'강화 성공!':'강화 실패',`<div class="result-art ${r.success?'success-pop':'fail-pop'}">${A.item(r.slot,r.rank)}</div><p class="result-title">${esc(r.name)} ${r.destroyed?'소멸':'+'+r.plus}</p><p class="center muted">${r.success?'장비 능력치가 올랐어요.':r.destroyed?'모험 전용 장비가 사라졌어요.':'장비와 기존 강화 단계가 유지됐어요.'} 사용 골드 ${fmt(r.cost)}.</p>${btn('close','확인','btn primary full')}`];
   }
   function scout(s,m){
     const enemy=E.byId(s.config.monsters,m.id),stage=D.stages.find(x=>x.id===enemy.stage),open=E.available(s,enemy);
     const prev=s.config.monsters[s.config.monsters.indexOf(enemy)-1];
-    return [esc(enemy.name),`<div class="scout-art scene-${stage.id}">${A.monster(enemy.id)}<span>${enemy.boss?'BOSS · ':''}Lv. ${enemy.level}</span></div>
-      ${V.statTiles(enemy)}${info('처치 보상',xp(E.rewardXp(s,enemy)))}
+    return [esc(enemy.name),`<div class="scout-art scene-${stage.id}">${A.monster(enemy.id)}${DQField.mark(enemy)}<span>${enemy.boss?'BOSS · ':''}</span></div>
+      ${V.statTiles(enemy)}
       <p class="hint">${esc(enemy.description||'')} ${enemy.move?'특기 · '+esc(enemy.move)+'. ':''}강공 예고에는 방어, 회복과 보호막 예고에는 돌파를 선택하세요. 내가 먼저 공격해요. 공격력에서 상대 방어력을 뺀 만큼 피해를 줘요(최소 1). 패배 시 다이아 1개를 잃고, 전투가 끝나면 체력이 회복돼요.</p>
       ${open?btn('startBattle',I('swords')+' 전투 시작','btn gold full',enemy.id):`<p class="notice">${I('lock')} ${esc(E.gateReason(s,enemy))}</p>`}`];
   }
@@ -3668,19 +3734,18 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     const hp=(name,current,max)=>`<div><strong>${esc(name)}</strong><span>${fmt(current)} / ${fmt(max)}</span>${bar(current,max,'health')}</div>`;
     const healing=b.special?.ally==='dragon'&&b.special.variant==='mender'&&b.special.turns>0;
     return ['턴제 전투',`<div class="battle-top">${badge('TURN '+(b.round+1),'level')}<span>${esc(b.front===undefined?stage.name:DQFront.worlds[Math.floor(b.front/4)][0])}</span>${btn('speed',(s.battleSpeed||1)+'배','btn soft')}${btn('mute',s.muted?'소리 꺼짐':'소리 켜짐','btn soft')}</div>
-      <div class="arena scene-${b.front===undefined?stage.id:D.stages[[0,1,5,3,2,14,13,16,11,19][Math.floor(b.front/4)]].id}">${DQSpecialView.resident(b.special?.ally,b.special?.variant)}<div class="fighter hero-side ">${A.hero(DQFront.read(s).selected?heroProps({equipment:{...heroProps().equipment,sword:null}}):heroProps())}${DQFront.read(s).selected?'<b class="held-arm">'+DQFront.weapon(DQFront.read(s).selected).data[1]+'</b>':''}${DQPetView.sprite(s,DQPets.stable(s).active)}</div><div class="fighter mob-side ">${A.monster(m.id)}${b.enemyWeapon===undefined?'':'<b class="held-arm">'+DQFront.weapons[b.enemyWeapon][1]+'</b>'}</div></div>
+      <div class="arena scene-${b.front===undefined?stage.id:D.stages[[0,1,5,3,2,14,13,16,11,19][Math.floor(b.front/4)]].id}">${DQSpecialView.resident(b.special?.ally,b.special?.variant)}<div class="fighter hero-side ">${A.hero(DQFront.read(s).selected?heroProps({equipment:{...heroProps().equipment,sword:null}}):heroProps())}${DQFront.read(s).selected?'<b class="held-arm">'+DQFront.weapon(DQFront.read(s).selected).data[1]+'</b>':''}${DQPetView.sprite(s,DQPets.stable(s).active)}</div><div class="fighter mob-side aimable">${A.monster(m.id)}${DQField.mark(m)}<span hidden class="chosen-aim">⊕</span>${b.enemyWeapon===undefined?'':'<b class="held-arm">'+DQFront.weapons[b.enemyWeapon][1]+'</b>'}</div></div>
       <div class="hp-grid">${hp(s.player.name,b.heroHp,b.player.hp)}${hp(m.name,b.mobHp,m.hp)}${b.special?.petMax?hp(b.special.petHp===0?'동행 펫 · 전투 불능':'동행 펫',b.special.petHp,b.special.petMax):''}</div>
       ${healing?info('회복 드래곤', '양쪽 모두 피해를 받지 않아요. 남은 회복 '+b.special.turns+'회')+btn('healPulse','회복 계속하기','btn primary full'):`<p class="battle-log">${last?.action==='healPulse'?'회복 완료 · 전투를 재개할 수 있어요.':last?`내 공격 ${fmt(last.hit)} 피해 · 상대 반격 ${fmt(last.counter)} 피해`:'전투 준비 완료. 먼저 공격하세요!'}</p>
-      ${DQFrontView.battle(s)}${DQSpecialView.controls(b)}${DQSpecialView.log(last)}${b.edition===2?info('다음 행동 · '+(b.round+1)+'턴',({normal:'일반 공격',heavy:'강공 예고 · 방어 추천',rage:'격노 공격',heal:'회복 예고 · 돌파 추천',shield:'보호막 예고 · 돌파 추천'})[E.intent(b)]):''}
+      <p>공격 위치는 자유롭게 선택해요. ${(s.frontier?.team||[]).map(i=>DQFront.crew[i][1]).join(' ')}</p>${DQFrontView.battle(s)}${DQSpecialView.controls(b)}${DQSpecialView.log(last)}${b.edition===2?info('다음 행동 · '+(b.round+1)+'턴',({normal:'일반 공격',heavy:'강공 예고 · 방어 추천',rage:'격노 공격',heal:'회복 예고 · 돌파 추천',shield:'보호막 예고 · 돌파 추천'})[E.intent(b)]):''}
       <div class="button-row">${b.edition===2?btn('guard','방어','btn soft')+btn('break','돌파','btn soft'):''}${btn('attack',I('sword')+' 공격하기','btn gold')}${btn('fastBattle',I('bolt')+' 끝까지 진행','btn soft')}</div>`}`];
   }
   function battleResult(r){
     return [r.win?'전투 승리!':'전투 패배',`<div class="result-art ${r.win?'success-pop':'fail-pop'}">${A.monster(r.monster.id)}</div><p class="result-title">${esc(r.monster.name)} · ${r.round}턴</p>
       ${DQSpecialView.log(r)}${r.win?info('모험 골드','+'+fmt(r.goldAward||0)+' G'):''}${r.encounter?'<p class="celebrate">야생 '+esc(r.encounter)+'를 만났어요!</p>'+btn('petHub','먹이 주러 가기','btn primary'):''}
-      ${r.timeout?'<p class="notice">60턴 동안 결판이 나지 않았어요. 장비를 정비하고 다시 도전하세요.</p>':''}${r.win?info('경험치',xp(r.xpAward??r.monster.xp))+(r.drop?info('획득한 장비',esc(r.drop)):''):info('잃은 다이아',diamond(r.penalty))}
+      ${r.timeout?'<p class="notice">60턴 동안 결판이 나지 않았어요. 장비를 정비하고 다시 도전하세요.</p>':''}${r.win?(r.drop?info('획득한 장비',esc(r.drop)):''):info('잃은 다이아',diamond(r.penalty))}
       ${r.unlock?`<p class="celebrate region-unlocked">${I('flag')} ${esc(r.unlock)}${r.unlock==='모든 스테이지 클리어'?'':' 해금!'}</p>`:''}
       ${r.lost.length?`<p class="notice warn">내구도 소진 · ${r.lost.map(esc).join(', ')} 소멸</p>`:''}
-      ${r.newLevel>r.oldLevel?`<p class="celebrate">${I('star')} 레벨 업! Lv. ${r.oldLevel} → Lv. ${r.newLevel}</p>`:''}
       <p class="hint center">전투를 마치고 체력을 모두 회복했어요.</p><div class="button-row">${btn('afterAdventure','모험 지도','btn soft')}${btn('close','확인','btn primary')}</div>`];
   }
   function rewardInfo(s,m){
@@ -3697,8 +3762,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       case 'quantityOrder':return DQMarketView.order(s,m);
       case 'boxResult':return DQMarketView.results(m.result,m.skip);
       case 'dailyTitan':{const hp=s.dailyTitan?.hp??10000,ready=hp>0&&(!s.dailyTitan?.last||s.dailyTitan.last<E.dateKey());
-        return ['별잠 거인', '<div class="daily-giant">🌌 🗿</div>'+info('남은 체력 / 최대 체력',fmt(hp)+' / 10,000')+bar(hp,10000,'health')+info('처치 보상','500 XP')+info('오늘 남은 공격',ready?'1회':'0회')+'<p>별빛 아래 잠든 거인은 반격하지 않아요. 남은 체력은 내일도 이어져요.</p>'+btn('dailyHit',hp?'오늘의 공격':'처치 완료','btn gold full','',!ready)];}
-      case 'fishingResult':return ['낚시 성공',info('획득 경험치',fmt(m.xp)+' XP')+btn('frontHub','미니게임으로','btn primary','arcade/'+m.world)];
+        return ['별잠 거인', '<div class="daily-giant">🌌 🗿</div>'+info('남은 체력 / 최대 체력',fmt(hp)+' / 10,000')+bar(hp,10000,'health')+info('처치 보상','500 골드')+info('오늘 남은 공격',ready?'1회':'0회')+'<p>별빛 아래 잠든 거인은 반격하지 않아요. 남은 체력은 내일도 이어져요.</p>'+btn('dailyHit',hp?'오늘의 공격':'처치 완료','btn gold full','',!ready)];}
       case 'frontHub':return DQFrontView.panel(s,m);
       case 'expedition':return DQPetView.expedition(s);
       case 'armory':return DQSpecialView.armory(s,m.id);
@@ -3710,13 +3774,13 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       case 'changePin':return pinForm(true);
       case 'customize':return customize(s);
       case 'achievements':return ['칭호와 업적',E.achievements(s).map(t=>`<div class="achievement ${t.unlocked?'obtained':''}"><span class="tile-icon ${t.unlocked?'amber':'dim'}">${I(t.unlocked?'trophy':'lock')}</span><div><strong>${esc(t.name)}</strong><small>${esc(t.desc)}</small></div><b>${t.unlocked?'획득':fmt(t.count)+' / '+fmt(t.need)}</b></div>`).join('')];
-      case 'bestiary':return ['몬스터 도감',s.config.monsters.map(mon=>`<div class="dex-row"><span>${A.monster(mon.id)}</span><div><strong>${esc(mon.name)}</strong><small>Lv. ${mon.level} · ${esc(D.stages.find(st=>st.id===mon.stage).name)}</small></div>${badge((s.kills[mon.id]||0)+'회 처치',s.kills[mon.id]?'green':'neutral')}</div>`).join('')];
+      case 'bestiary':return ['몬스터 도감',s.config.monsters.map(mon=>`<div class="dex-row"><span>${A.monster(mon.id)}</span><div><strong>${esc(mon.name)}</strong><small>${esc(D.stages.find(st=>st.id===mon.stage).name)}</small></div>${badge((s.kills[mon.id]||0)+'회 처치',s.kills[mon.id]?'green':'neutral')}</div>`).join('')];
       case 'wallet':return ['다이아 지갑',`<div class="wallet-balance"><span>사용 가능한 다이아</span>${diamond(s.player.diamonds)}</div>${info('누적 획득',diamond(s.metrics.earned))}<h3 class="minor-title">재화 내역</h3>${DQAdmin.ledger(s)}`];
       case 'discardPreview':{
         const rare=m.items.filter(item=>item.rank>=2);
         return ['장비 '+m.items.length+'개를 버릴까요?',m.items.map(item=>info(esc(item.name)+' +'+item.plus,D.ranks[item.rank]+' · 내구도 '+item.durability+'/'+item.max)).join('')+
           (rare.length?'<p class="notice warn" role="alert">⚠ 마법 등급 이상 장비 '+rare.length+'개가 포함되어 있어요. '+rare.map(v=>esc(v.name)+' ('+D.ranks[v.rank]+')').join(', ')+'</p>':'')+
-          '<p class="hint">버리면 영구 삭제됩니다. 다이아와 경험치는 지급되지 않아요.</p>'+btn('close','취소','btn soft')+btn('discard','영구 삭제','btn gold')];
+          '<p class="hint">버리면 영구 삭제됩니다. 재화는 지급되지 않아요.</p>'+btn('close','취소','btn soft')+btn('discard','영구 삭제','btn gold')];
       }
       case 'shopItem':case 'item':return itemDetail(s,m);
       case 'upgradeInfo':return upgradeInfo(s,m);
@@ -3732,7 +3796,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
         return ['목록에서 삭제',`<p><strong>${esc(obj.name)}</strong> 항목을 목록에서 삭제할까요?</p><p class="hint">기존 신청과 지급 기록은 보관됩니다.</p>${btn(q?'deleteQuest':'deleteReward','삭제 확인','btn danger full',m.id)}`];
       }
       case 'resetPrompt':return ['게임을 초기화할까요?',`<p class="notice warn">이 모드의 진행 상황과 설정이 모두 지워집니다. 계속하려면 <strong>초기화</strong>를 입력하세요.</p><form data-form="reset" class="form-stack">${field('confirm','초기화 확인 문구','',{attrs:'autocomplete="off"'})}${submit('확인하고 초기화','btn danger')}</form>`];
-      case 'restoreConfirm':return ['백업 복원 확인',`<p class="notice">현재 모드의 진행 상황을 이 백업으로 교체합니다.</p>${info('모험가',esc(m.snapshot.player.name))}${info('백업 캐릭터 레벨',fmt(E.levelInfo(m.snapshot).level))}${info('백업 다이아',diamond(m.snapshot.player.diamonds))}${btn('restoreApply','이 백업으로 복원','btn primary full')}`];
+      case 'restoreConfirm':return ['백업 복원 확인',`<p class="notice">현재 모드의 진행 상황을 이 백업으로 교체합니다.</p>${info('모험가',esc(m.snapshot.player.name))}${info('백업 다이아',diamond(m.snapshot.player.diamonds))}${btn('restoreApply','이 백업으로 복원','btn primary full')}`];
       default:return ['알림','<p>화면을 다시 열어 주세요.</p>'];
     }
   }
@@ -3889,11 +3953,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       });
     }catch{}
   }
-  function celebration(level){
-    document.querySelector('.level-flash')?.remove();
-    const el=document.createElement('div');el.className='level-flash';el.setAttribute('role','status');
-    el.innerHTML=DQIcon('star')+' 레벨 업! <b>Lv. '+level+'</b>';document.body.append(el);setTimeout(()=>el.remove(),2800);sound('level');
-  }
+
   function ensureAdmin(){
     if(!admin||Date.now()-lastActivity>15*60*1000){admin=false;ui.tab='home';ui.modal={type:'guardianPin'};render();throw new Error('부모님 PIN을 다시 입력해 주세요.');}
     lastActivity=Date.now();
@@ -3906,6 +3966,10 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     V.bind(state,ui);
     app.innerHTML=loadError?`<main class="shell"><section class="panel content-panel"><h1>저장 공간을 확인해 주세요</h1><p>저장된 게임을 읽지 못했어요. 같은 모드의 JSON 백업을 복원할 수 있어요.</p>${V.btn('guardian','부모님 복원 열기','btn primary')}</section></main>`:V.main();
     modalRoot.innerHTML=DQDialogs.render(ui.modal,state);
+    const canvas=modalRoot.querySelector('.arc-canvas'),run=state.frontier?.run;
+    if(canvas&&run)DQField.mount(canvas,run,outcome=>guarded(async()=>{await change('frontAction',{id:'field/'+outcome+'/'+run.start,step:run.step});render();}));
+    const enemy=modalRoot.querySelector('.aimable');
+    if(enemy)enemy.onpointerdown=e=>{const rect=enemy.getBoundingClientRect();const aim=enemy.querySelector('.chosen-aim');aim.style.left=(e.clientX-rect.left)/rect.width*100+'%';aim.style.top=(e.clientY-rect.top)/rect.height*100+'%';enemy.style.setProperty('--aim-x',aim.style.left);enemy.style.setProperty('--aim-y',aim.style.top);aim.hidden=false;enemy.dataset.aim='yes';};
     app.inert=!!ui.modal;document.body.classList.toggle('modal-open',!!ui.modal);
     lastModal=ui.modal?.type||'';
     if(ui.modal){
@@ -3931,7 +3995,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     if(E.adminActions.has(action))ensureAdmin();
     const out=await S.commit(current=>E.act(current,action,args,{admin}));
     state=out.state;
-    if(out.result.newLevel>out.result.oldLevel)celebration(out.result.newLevel);
+    
     return out.result;
   }
   function download(name,content){
@@ -4016,7 +4080,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
         const r=await change(act);const el=document.querySelector('.arena');if(el){el.closest('[role=dialog]')?.querySelectorAll('button').forEach(button=>button.disabled=true);el.classList.add('ward-active');await new Promise(done=>setTimeout(done,500));}
         if(r.kind==='battleEnd')open('battleResult','',{result:r});else open('battle','',{last:r});return;
       }
-      case 'dailyHit':{const r=await change(act);render();message('별잠 거인에게 '+r.hit+' 피해'+(state.dailyTitan.hp===0?' · 500 XP 획득!':''));return;}
+      case 'dailyHit':{const r=await change(act);render();message('별잠 거인에게 '+r.hit+' 피해'+(state.dailyTitan.hp===0?' · 500 골드 획득!':''));return;}
       case 'xpSnack':await change(act,{id});render();message('간식 1개를 받았어요.');return;
       case 'tryCapture':{const r=await change(act,{id});if(r.success){sound('win');open('petDetail',id);}else{render();message('아직 조심스러워요. 간식을 주고 다시 시도하세요.');}return;}
       case 'catchPet':{const [pet,tool,before]=id.split('/');const r=await change(act,{id:pet,tool,before:Number(before)});const actor=document.querySelector('.capture-actor');if(actor){actor.classList.add('eating');await new Promise(done=>setTimeout(done,550));}if(r.success){sound('win');open('petDetail',pet);message('포획 성공! 이름을 지어 주세요.');}else{render();message('친밀도가 '+r.after+'%가 되었어요.');}return;}
@@ -4080,7 +4144,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
         v.upgradeCosts=Array.from({length:5},(_,i)=>v['cost'+i]);v.upgradeGains=Array.from({length:5},(_,i)=>v['gain'+i]);
         await change('saveRules',v);render();message('운영 수치를 저장했어요.');return;
       case 'filterRecords':ensureAdmin();E.check(/^\d{4}-\d{2}-\d{2}$/.test(v.day),'날짜를 선택해 주세요.');ui.recordDate=v.day;ui.recordPeriod=v.period;render();return;
-      case 'reset':ensureAdmin();E.check(v.confirm==='초기화','확인 문구에 초기화를 입력해 주세요.');
+      case 'reset':ensureAdmin();E.check(ui.tab==='admin'&&ui.modal?.type==='resetPrompt','부모님 관리 화면에서 초기화를 선택하세요.');E.check(v.confirm==='초기화','확인 문구에 초기화를 입력해 주세요.');
         state=await S.replace(E.create(S.mode));ui.modal=null;admin=false;nav('home');message('현재 모드의 게임을 초기화했어요.');return;
     }
   }
@@ -4160,8 +4224,8 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
   let shownDay=E.dateKey();setInterval(()=>{const today=E.dateKey();if(today!==shownDay){shownDay=today;if(['dailyTitan','battle','frontHub'].includes(ui.modal?.type)&&!busy)render();}},1000);
   setInterval(()=>{if(admin&&Date.now()-lastActivity>15*60*1000){admin=false;ui.modal=null;nav('home');message('부모님 관리를 잠갔어요.');}},30000);
   window.addEventListener('pageshow',e=>{if(e.persisted){admin=false;ui.tab='home';ui.modal=null;state=S.read();render();}});
-  scheduleMidnight();render();
-  S.sync().then(fresh=>{if(!busy){state=fresh;loadError="";render();}}).catch(error=>message(error.message,true));
+  scheduleMidnight();app.innerHTML='<p>저장 기록을 불러오는 중이에요.</p>';
+  S.sync().then(fresh=>{if(!busy){state=fresh;loadError="";if(state.frontier?.run&&!state.battle)ui.modal={type:"frontHub",id:"arcade/0"};render();}}).catch(error=>{loadError=error.message;render();message(error.message,true);});
 })();
 
 </script>
