@@ -605,7 +605,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
   });
   for(const g of gear)g.name=ranks[g.rank]+' '+(g.origin==='shop'?slots.find(slot=>slot.id===g.slot).name:g.name);
   const missions = [
-    ['vacuum','방 청소기 돌리기 (필수)',5,0,'sparkle','daily'],
+    ['vacuum','방 청소하기 (필수)',5,0,'sparkle','daily'],
     ['breakfast','밥 잘먹기(아침)',1,0,'heart','daily'],
     ['lunch','밥 잘먹기(점심)',1,0,'heart','daily'],
     ['dinner','밥 잘먹기(저녁)',1,0,'heart','daily'],
@@ -2243,6 +2243,15 @@ function kingdomCastle(build){
         s.config.rewards.unshift(pass);
       }
       s.familyQuests=1;
+    }
+    const oldCleaning='방 청소기 돌리기 (필수)';
+    const cleaning=s.config.missions.find(q=>q.id==='vacuum');
+    if(cleaning?.name===oldCleaning)cleaning.name='방 청소하기 (필수)';
+    for(const row of s.questLog){
+      if(row.questId==='vacuum'&&row.name===oldCleaning)row.name='방 청소하기 (필수)';
+    }
+    for(const row of s.ledger){
+      if(row.reason===oldCleaning+' 승인')row.reason='방 청소하기 (필수) 승인';
     }
     if(s.legacyGrowth===undefined)s.legacyGrowth=E.levelInfo(s).level-1;
     if(s.campaign===2){
