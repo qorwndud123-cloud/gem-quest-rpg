@@ -76,6 +76,13 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
 
 .stonehold,.castle-command{background:#f2f7ed;color:#273f51;border-color:#bacdba}.stonehold h3,.castle-command h3{color:#244f78}.fort-walk{touch-action:none;background:#d4ecf5}.stonehold .btn,.stonehold select,.fort-links .btn{background:#eef4fc;color:#23486a;border-color:#9db5cb}.stonehold .raid-map,.eye-tour{color:#f2ecdf}.front-panel:has(.stonehold) .keep-banner,.front-panel:has(.stonehold) .castle-tabs{background:#315f98}.front-panel:has(.stonehold) .crown-wallet{background:#e5f0dc;color:#254535}
 
+.realm-job{background:#e6eef9;color:#243a55;padding:10px;border-radius:10px}.realm-job progress{width:100%;display:block;accent-color:#2763a6}
+
+.kit28{display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:4px;align-items:center}.kit28 svg{grid-column:2;grid-row:1/3}.gear28{min-width:0;background:#eef6ff;padding:5px;color:#193c68;border:1px solid #bad5ef;border-radius:10px}.gear28[open]{grid-column:1/-1}.gear28 summary{cursor:pointer;font-size:.86rem}.line28{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:3px}.line28 button{touch-action:none;background:#e3f1ff;color:#234276;border:1px solid #96b8dc;border-radius:7px;padding:5px 1px;min-height:45px;font-size:12px}.line28 button:nth-child(-n+10){background:#fff1d7}.fight28{display:grid;grid-template-columns:repeat(auto-fit,minmax(76px,1fr));gap:6px}.fight28 section{text-align:center;font-size:12px}.fight28 progress{width:96%;accent-color:#0d9a75}.fight28 .held{animation:swing28 .9s infinite alternate}.kit28 svg:hover .held{animation:swing28 .65s alternate infinite}@keyframes swing28{to{transform:rotate(52deg)}}.fort-walk{border-radius:15px}.eye-tour{background:#dff5ff!important;color:#274268!important}.realm-job{overflow-wrap:anywhere}
+
+.enemy28{background:linear-gradient(#bcecff,#e9fcff 66%,#92cd56 66%);font-size:42px;border-radius:12px;text-align:center}.enemy28 progress{width:45%;accent-color:#cb3c38}.fight28{background:linear-gradient(#dcf5bb,#f6ffed);border-radius:12px;color:#1a3356;padding:8px}.fight28 section{position:relative;overflow:hidden}.fight28 section[style*="0.45"] *{animation:none!important}.fight28 section:is([data-class="1"],[data-class="4"]) .held{animation:draw28 .85s infinite}.fight28 section:is([data-class="1"],[data-class="4"],[data-class="3"])::after{content:"➶";position:absolute;top:35%;left:65%;font-size:19px;animation:shot28 1s ease-in infinite}.fight28 section[data-class="3"]::after{content:"✦";color:#ab35ce}.fight28 section:is([data-class="0"],[data-class="2"]) svg{animation:guard28 1.6s infinite}.fight28 section[data-class="8"] svg{animation:cure28 1.2s infinite}.fight28 section[data-class="6"] svg{animation:dash28 .64s infinite}.fight28 section[data-class="7"] .held{animation-duration:1.35s}.fight28 section[data-class="9"] .held{animation:shot28 .95s infinite}.fight28 section[data-class="5"] .held{animation-duration:.45s}
+@keyframes draw28{50%{transform:translateX(-12px) rotate(-22deg)}}@keyframes shot28{to{transform:translateY(-30px);opacity:.1}}@keyframes guard28{50%{filter:drop-shadow(0 0 6px #287dff);transform:translateY(4px)}}@keyframes cure28{50%{filter:drop-shadow(0 0 8px #24c879);transform:translateY(-6px)}}@keyframes dash28{50%{transform:translate(8px,-10px) rotate(14deg)}}@media(prefers-reduced-motion:reduce){.fight28 *{animation:none!important}}
+
 </style>
   <style>.dq-map {
   color: #edf5f8;
@@ -527,6 +534,49 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
 
 </script>
 <script>
+(() => {
+ const rules={shard:1,forgeTime:60000,trainingTime:300000,healTime:120000,drillXP:10,armorPrice:[4,5,4,6,5,3,3,3,6,6,5,7],goldStep:10,duration:1800000,exchangeCost:2,exchangeXP:60,castle:30,facility:20,gear:35,skill:2,fragments:1,training:25,research:10,build:[16,20,24,12,20,18,10,25,20,20,25,30,25,25,15,28,30]};
+ function migrate(s){
+   const k=s.frontier?.kingdom;
+   if(!k)return;
+   if(k.citadel?.tech&&k.citadel.tech.length<16)DQCitadel.bonus(k,k.citadel);
+   if(k.resources){
+     k.archivedResources=k.resources.slice();
+     s.gold=(s.gold||0)+(k.resources[2]||0);
+     delete k.resources;
+   }
+   if(k.citadel?.gold!==undefined){
+     s.gold=(s.gold||0)+k.citadel.gold;
+     delete k.citadel.gold;
+   }
+ }
+ function schedule(k,kind,id,name,now,duration=rules.duration){
+   const jobs=k.jobs??=[];if(['school','build','lot'].includes(kind))duration*=1-.05*(k.citadel?.tech?.[13]||0);
+   if(jobs.some(j=>j.kind===kind&&j.id===id))throw Error('이미 진행 중이에요.');
+   jobs.push({kind,id,name,start:now,end:now+duration});
+ }
+ function settle(k,now){
+   if(!k?.jobs?.length)return;
+   for(const j of k.jobs.filter(j=>j.end<=now)){
+     DQCourt.finish(k,j);if(j.kind==='build')k.build[j.id]++;
+     if(j.kind==='school')k.schools[j.id]++;
+     if(j.kind==='lot')k.citadel.lots[j.id].rank++;
+     if(j.kind==='tech')k.citadel.tech[j.id]++;
+     if(k.citadel)DQCitadel.bonus(k,k.citadel);
+   }
+   k.jobs=k.jobs.filter(j=>j.end>now);
+ }
+ function progress(k){return (k.jobs||[]).map(j=>'<div class="realm-job" data-due="'+j.end+'" data-start="'+j.start+'"><b>'+j.name+'</b> <span></span><progress max="100"></progress></div>').join('');}
+ function portrait(i){
+ const j=i%5,color=['#2e64b1','#298770','#b27825','#8145a8','#b74256'][j];
+ return '<div><svg width="98" height="95" viewBox="0 0 100 100"><ellipse cx="40" cy="90" rx="29" ry="6" fill="#22395833"/><path d="M26 44 L12 85 H66 L53 44Z" fill="'+color+'"/><path stroke="#2f3853" stroke-width="12" d="M31 65v23M48 65v23"/><rect x="23" y="42" width="34" height="29" rx="9" fill="#9db5d4"/><circle cx="40" cy="29" r="17" fill="#ffc797"/><path fill="'+color+'" d="M20 33 Q16 5 41 9 Q62 9 60 32 L40 22Z"/><path stroke="#352844" stroke-width="3" d="M34 30v5M47 30v5"/><path stroke="#596c85" stroke-width="10" d="M51 50L70 60"/><g stroke="#394461" stroke-width="3" fill="#d4ebff"><path d="'+['M68 68V18L73 7L78 18V53H85V58H59V53H68Z','M68 15Q103 47 68 81Z M59 49H97','M72 74V25 M54 14H91V32H54Z','M71 84V28 M60 19L71 5L82 19L71 33Z','M71 76V16 M49 42Q71 20 94 42L71 54Z'][j]+'"/></g><circle cx="70" cy="60" r="6" fill="#ffcf93"/></svg>'+(j===3&&i>3?'치유사 · 지팡이':['검사 · 검','궁수 · 활','수호자 · 망치','마법사 · 지팡이','기동병 · 석궁'][j])+'</div>';
+ }
+ function buy(s,n,reason,post,now){if(!Number.isSafeInteger(n)||n<0||DQMarket.available(s)<n)throw Error('사용 가능한 다이아가 부족해요.');post(s,-n,0,0,reason,now);}
+ function gold(s,n){if(!Number.isSafeInteger(n)||n<0||!(s.gold>=n))throw Error('골드가 부족해요.');s.gold-=n;}
+ globalThis.DQRealm={buy,gold,portrait,rules,migrate,schedule,settle,progress};
+})();
+</script>
+<script>
 /* 기획 수치와 콘텐츠. 스테이지 순서는 monsters 배열의 순서로 결정한다. */
 (() => {
   'use strict';
@@ -707,13 +757,13 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       s.config.kitModels=models;s.config.kitLife=Number(a.life);s.config.kitCosts=Array.from({length:5},(_,i)=>Number(a['cost'+i]));validate(s);return {};
     }
     if(action==='specialRules'){const r={};for(const k of Object.keys(defaults)){valid(String(a[k]??'').trim()!=='');r[k]=Number(a[k]);}checkRules(r);s.config.specialRules=r;return {};}
-    if(action==='kitBuy'){const slot=Number(a.slot),rank=Number(a.rank);valid(int(slot,4)&&int(rank,4));DQFront.spend(s,model(s,slot,slot===2?0:rank).price);add(s,slot,rank,'shop',a.element);return {};}
+    if(action==='kitBuy'){const slot=Number(a.slot),rank=Number(a.rank);valid(int(slot,4)&&int(rank,4));DQRealm.buy(s,model(s,slot,slot===2?0:rank).price,'펫 장비',post,now);add(s,slot,rank,'shop',a.element);return {};}
     const i=bag(s).find(v=>v.id===a.id);valid(i,'이미 사라진 장비예요.');
 
     if(action==='kitWear'){valid(s.companions?.book[a.pet]?.bond===100,'길들인 펫을 선택하세요.');valid(!i.owner,'먼저 착용 해제하세요.');for(const v of bag(s))if(v.owner===a.pet&&v.slot===i.slot){if(v.slot===2)v.element=element(v);v.owner='';}if(i.slot===2&&!i.element)i.element=element(i);i.owner=a.pet;}
     if(action==='kitMend'){valid(s.kits>0&&i.hp<(i.max??100),'정비 키트와 내구도를 확인하세요.');s.kits--;i.hp=Math.min(i.max??100,i.hp+s.config.rules.kitRepair);}
     if(action==='kitOff'){if(i.slot===2)i.element=element(i);i.owner='';}
-    if(action==='kitUp'){valid(i.plus<5,'최대 강화예요.');DQFront.spend(s,cost(s,i));if(random()*100<s.config.rules.chance)i.plus++;else{const lost=i.origin==='drop';if(lost)s.petKit=s.petKit.filter(v=>v!==i);return {failed:true,lost};}}
+    if(action==='kitUp'){valid(i.plus<5,'최대 강화예요.');DQRealm.gold(s,cost(s,i));if(random()*100<s.config.rules.chance)i.plus++;else{const lost=i.origin==='drop';if(lost)s.petKit=s.petKit.filter(v=>v!==i);return {failed:true,lost};}}
     if(action==='kitTrash'){valid(!i.owner&&a.signature===JSON.stringify(i),'장비 상태를 다시 확인하세요.');s.petKit=bag(s).filter(v=>v!==i);}
     return {};
   }
@@ -801,7 +851,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       s.config.petRules=copy;validate(s);return {};
     }
     if(action==='petBuy'){valid(num(index,0,4));const f=r.foods[index];valid(p.food[index]<1e9);
-      DQFront.spend(s,f.price);p.food[index]++;return {};
+      DQRealm.buy(s,f.price,f.name,post,now);p.food[index]++;return {};
     }
     if(action==='petEquip'){valid(a.id===''||v?.bond===100,'먼저 친밀도 100%를 채워 주세요.');p.active=a.id;return {};}
     valid(v,'모험에서 먼저 만나세요.');
@@ -847,7 +897,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     else if(type==='box'||type==='open'){ok(int(i,0,2));name=names[i];if(type==='open')return {type,name,unit:'개봉',price:0,limit:r.enabled?Math.min(limit,owned(s,i)):0};
       const u=usage(s,now);limit=r.enabled?Math.min(limit,Math.max(0,r.daily-u.dayCount),Math.max(0,r.weekly-u.weekCount)):0;price=r.boxes[i].price;}
     else throw Error('상품을 확인하세요.');
-    const balance=DQFront.purse(s),budget=balance;
+    unit='다이아';const balance=s.player.diamonds,budget=available(s);
     return {type,name,price,unit,balance,limit:Math.min(limit,price?Math.floor(budget/price):999)};
   }
   function roll(weights,rng){let n=rng()*100;for(let i=0;i<weights.length;i++){n-=weights[i];if(n<0)return i;}return weights.findLastIndex(v=>v>0);}
@@ -871,7 +921,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
       s.boxLots=s.boxLots.filter(l=>l.n);if(xp)post(s,0,xp,xp,'보물상자 '+n+'개 개봉',now);
       return {...result,rows:[...totals.values()]};
     }
-    DQFront.spend(s,q.price*n);
+    DQRealm.buy(s,q.price*n,q.name+' ×'+n,post,now);
     if(type==='gear')for(let j=0;j<n;j++)addItem(s,id);
     if(type==='claw')for(let j=0;j<n;j++)DQSpecial.add(s,2,0,'shop',id);
     if(type==='petgear')for(let j=0;j<n;j++)DQSpecial.add(s,i,rank,'shop');
@@ -906,7 +956,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
   function bond(s,id){return Math.max(s.expedition?.bonds?.[id]||0,s.companions?.book?.[id]?.bond||0);}
   function handle(s,action,a,random){const ex=s.expedition??={charms:2,wild:null},p=s.companions??={active:'',book:{},food:[0,0,0,0,0]};
     const check=(v,m)=>{if(!v)throw Error(m);};
-    if(action==='buyCharm'){const c=s.frontier?.kingdom?.citadel;check(c&&c.gold>=10,'방울 골드 10개가 필요해요.');c.gold-=10;ex.charms++;return {};}
+    if(action==='buyCharm'){const c=s.frontier?.kingdom?.citadel;check(s.gold>=10,'골드 10개가 필요해요.');s.gold-=10;ex.charms++;return {};}
     if(action==='explorePet'||action==='lurePet'){const zone=Number(a.id);check(Number.isInteger(zone)&&zones[zone],'지역을 선택하세요.');
       const candidates=pool(s,zone).filter(id=>p.book[id]?.bond!==100);
       check(candidates.length,'이 지역의 펫을 모두 수집했어요.');if(action==='lurePet'){check(ex.charms>0,'방울이 없어요.');ex.charms--;}
@@ -1040,48 +1090,175 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
 
 </script>
 <script>
+(()=>{
+const R=DQRealm.rules,classes=['기사','궁수','수호기사','마법사','석궁사','검사','암살자','망치전사','치료사','창병'],role=i=>i%10,weapon=i=>[0,1,0,11,9,0,0,8,11,10][role(i)],width=i=>[3,2,4,2,3,2,2,4,2,3][role(i)];
+const effects=['공격 +3','방어 +3','체력 +12','확률 +2%','속도 +1','마법 +4','회복 +1','병사 공격 +3%','병사 방어 +3%','병사 체력 +3%','치명타 피해 +10%','치료 +10%','재사용 -5%','건설 -5%','훈련 -5%','치료 시간 -5%'];
+const boosts=['영웅 공격 +3','영웅 방어 +3','최대 체력 +12','마법 공격 +4','치료 +10%','병사 공격·방어 +3%'];
+const ok=(b,m='조건을 확인하세요.')=>{if(!b)throw Error(m)};
+const stat=g=>g&&!g.empty?1+12*g.r+g.n:0;
+function init(h,i){
+ h.shards??=0;h.weapon??=weapon(i);
+ while(h.gear.length<12)h.gear.push({empty:true,r:0,n:0});
+ if(h.gear[h.weapon].empty&&!h.ready28)h.gear[h.weapon]={r:0,n:0};
+ h.ready28=true;
+}
+function busy(k,j){return k.jobs?.some(v=>['trainH','healH'].includes(v.kind)&&v.id===j)}
+function can(s,k,j){let h=k.heroes[j];return h?.owned&&!h.resting&&!h.trip&&!busy(k,j)&&!Object.values(k.citadel.trips).some(t=>t.lead===j||t.members?.includes(j))&&s.frontier.run?.legion?.leader!==j&&!s.frontier.run?.legion?.royal}
+function task(s,k,c,cmd,key,n,now,post){
+ const l=c.lots[key],K=DQKingdom,h=k.heroes[n],jobs=k.jobs??=[],rank=l?.rank,tech=c.tech||[];
+ function plan(kind,id,title,ms,data={}){
+ DQRealm.schedule(k,kind,id,title,now,Math.ceil(ms));Object.assign(jobs.at(-1),{site:key},data)}
+ if(cmd==='ctforge'){
+ ok(l?.type===12&&K.gear[n]&&Number.isInteger(n));const r=Math.min(4,rank),price=R.armorPrice[n]*(1+r);
+ DQRealm.buy(s,price,K.gear[n]+' 제작',post,now);plan('forge',key,K.gear[n]+' 제작',R.forgeTime,{slot:n,r});return}
+ const heal=cmd.startsWith('ctheal'),soldier=cmd.endsWith('S');
+ ok(l?.type===(heal?13:1)&&Number.isInteger(n)&&n>=0);
+ const capacity=rank*(heal?5:1),left=capacity-jobs.filter(v=>v.site===key&&/^(heal|train)/.test(v.kind)).reduce((v,j)=>v+(j.qty||1),0);
+ ok(left>0,'시설이 가득 찼어요.');
+ let name,qty=1;
+ if(soldier){const arr=heal?k.injured:k.reserve;ok(arr[n]>0,'대기 병력이 없어요.');qty=Math.min(arr[n],left);arr[n]-=qty;name=K.types[Math.floor(n/5)]+' T'+(n%5+1)+' '+qty+'명'}
+ else{ok(can(s,k,n),'대기 영웅만 선택하세요.');const hp=K.stats(h,n).hp;ok(!heal||(h.health??hp)<hp,'체력이 가득 찼어요.');name=K.names[n]+' '+(h.health??hp)+'/'+hp}
+ if(!heal){ok(k.study>=R.drillXP*qty,'XP가 부족해요.');k.study-=R.drillXP*qty}
+ plan((heal?'heal':'train')+(soldier?'S':'H'),n,name+(heal?' 치료':' 훈련'),(heal?R.healTime/rank:R.trainingTime)*(1-.05*(tech[heal?15:14]||0)),{qty,rank})
+}
+function finish(k,j){
+ const h=k.heroes[j.id];
+ if(j.kind==='forge')(k.armory??=[]).push({slot:j.slot,n:0,r:j.r});
+ if(j.kind==='trainH')h.drills=(h.drills||0)+j.rank;
+ if(j.kind==='healH')h.health=DQKingdom.stats(h,j.id).hp;
+ if(['healS','trainS'].includes(j.kind)){k.reserve[j.id]+=j.qty;if(j.kind==='trainS'){k.drills??={};k.drills[j.id]=(k.drills[j.id]||0)+j.rank}}
+ if(['lot','build'].includes(j.kind))k.returnedAt=j.end
+}
+function crew(k,j){
+ const t=k.drill||[],d=(k.drills?.[j]||0)*.02;
+ return {atk:1+d+.03*((t[0]||0)+(t[7]||0))+.02*(t[3]||0)+.01*(t[5]||0),def:1+d+.03*((t[1]||0)+(t[8]||0)),hp:1+d+.02*(t[2]||0)+.01*(t[6]||0)+.03*(t[9]||0)}
+}
+function cost(k,g){return g.n===10?200:Math.max(1,R.goldStep*(1+g.n)-(k.build[7]||0)*2)}
+function body(h,i){
+ const r=role(i),w=h.weapon,sh=[0,2].includes(r);
+ const palette=['#2969c3','#378660','#52567e','#784abc','#b54b3b','#286a81','#3f315a','#af6729','#38a3a5','#ba4164'],color=palette[r],metal=g=>['#b6c9dd','#69bcfc','#c289ff','#ffd557','#f77873'][g.r];
+ const helm=metal(h.gear[2]),coat=metal(h.gear[3]);
+ const blade=({0:'M79 82V18L85 5L91 18V65H98V70H72V65H79Z',1:'M77 16Q116 50 77 87Z M68 51H108',8:'M83 80V22 M63 10H105V34H63Z',9:'M83 84V23 M56 49Q83 18 110 49L83 66Z',10:'M84 98V27L77 26L84 3L91 26H84',11:'M83 87V32L70 19L83 4L96 19L83 32Z'})[w];
+ const crest=i>=10?'<path d="M21 23L19 7L35 16L45 1L55 16L70 7L68 23Z" fill="#ffbf3c"/>':r===8?'<ellipse cx="46" cy="7" rx="24" ry="5" fill="none" stroke="#ffa800" stroke-width="4"/>':r===7?'<path fill="#eee3be" d="M22 27Q1 15 11 1L30 18M67 27Q89 15 78 1L63 18"/>':'';
+ return '<svg viewBox="0 0 115 116" style="width:100%;max-width:148px"><ellipse cx="47" cy="108" rx="35" ry="6" fill="#31557630"/><g stroke="#253756" stroke-width="2.5" stroke-linejoin="round"><path fill="'+color+'" d="M28 46L10 98L45 88L76 101L62 46Z"/><path stroke="'+metal(h.gear[7])+'" stroke-width="14" d="M35 78V103H26M56 78V103H66"/><rect x="'+(sh?21:27)+'" y="47" rx="8" width="'+(sh?49:37)+'" height="36" fill="'+coat+'"/><path fill="'+color+'" d="M30 56L46 77L60 56Z"/><circle cx="45" cy="34" r="21" fill="#ffca94"/><path fill="'+(r===3||r===6||r===8?color:helm)+'" d="'+['M22 39Q17 7 45 11Q72 7 68 39L45 28Z','M19 36L31 7L71 23L46 24Z','M19 48V17L46 6L70 17V48L46 26Z','M12 31L53 2L71 31Z','M20 40V14H67V40L40 24Z'][r%5]+'"/>'+crest+'<path stroke-width="4" d="M38 35V41M53 35V41"/><path stroke="'+coat+'" stroke-width="11" d="M60 56L83 69"/><g style="transform-origin:83px 69px" class="held"><path stroke-width="4" fill="'+metal(h.gear[w])+'" d="'+blade+'"/></g><circle cx="83" cy="69" r="7" fill="'+metal(h.gear[6])+'"/>'+(sh?'<path fill="'+color+'" d="M4 55L24 49L42 55Q43 82 24 90Q4 82 4 55Z"/>':r===6?'<path fill="#ced5ee" d="M20 74L4 31L21 57Z"/>':r===8?'<path stroke="#fff" stroke-width="6" d="M36 62H55M46 53V73"/>':'')+'</g></svg>'
+}
+function shop(k,btn){return '<details class="keep-section"><summary>영웅 전용 퍼즐 · 각 '+R.shard+' 다이아</summary>'+DQKingdom.names.map((n,i)=>btn('kpiece/'+i,n+' · 보유 '+(k.heroes[i]?.shards||0)+'개')).join('')+'</details>'}
+function loadout(k,h,i,btn){
+ const K=DQKingdom,p=K.stats(h,i),name=g=>g.empty?'빈 슬롯':K.rarity[g.r]+' +'+g.n;
+ function slot(j){const g=h.gear[j],arm=(k.armory||[]).map((v,b)=>({v,b})).filter(o=>o.v.slot===j);
+ function compare(v){let q={...h,gear:h.gear.slice()};q.gear[j]=v;if([0,1,8,9,10,11].includes(j))q.weapon=j;
+ const after=K.stats(q,i);return '공 '+p.atk+'→'+after.atk+' · 방 '+p.def+'→'+after.def+' · 체 '+p.hp+'→'+after.hp}
+ return '<details class="gear28"><summary>'+K.gear[j]+' · '+name(g)+'</summary>'+(g.empty?'':(h.weapon!==j&&[0,1,8,9,10,11].includes(j)?btn('kwield/'+i+'/'+j,'사용하기'):'')+(g.n===10&&g.r===4?'최대 강화':btn('kpolish/'+i+'/'+j,'강화 '+cost(k,g)+' 골드 · '+compare(g.n===10?{r:g.r+1,n:0}:{...g,n:g.n+1}))))+(arm.length?arm.map(({v,b})=>btn('kfit/'+i+'/'+b,name(v)+' 장착 · '+compare(v))).join(''):'<small>교체할 장비가 없어요.</small>')+'</details>'}
+ return '<p>'+classes[role(i)]+' · '+K.gear[h.weapon]+' · 전투력 '+K.strength(k,h,i)+'</p><div class="kit28">'+slot(2)+slot(3)+body(h,i)+slot(6)+slot(7)+'</div><details><summary>무기와 장신구</summary>'+[0,1,8,9,10,11,4,5].map(slot).join('')+'</details><p>전용 조각 '+h.shards+' · 공용 '+k.fragments+' · 필요 '+R.skill*(h.skill+1)+'</p>'
+}
+function battle(k,line,n,now){
+ const K=DQKingdom,foes=[600,730,1400,2100,500,940,1100],power=[700,850,1750,2700,610,1100,1290],attack=[30,36,90,150,26,45,54],t=k.drill||[];
+ const party=line.flatMap((j,p)=>{if(j===null)return [];const h=k.heroes[j],v=K.stats(h,j),troops=h.army.reduce((sum,q,b)=>sum+Math.ceil(q*10*crew(k,b).hp),0);
+ return [{j,p,r:role(j),v,max:v.hp+troops,hp:(h.health??v.hp)+troops,atk:K.strength(k,h,j)-v.hp/8-v.def,skill:h.skill,cd:0,action:'준비',count:K.sum(h.army)}]});
+ let foe=foes[n],damage=0,healing=0,frames=[],round=0;
+ const sum=field=>party.reduce((v,q)=>v+q[field],0),maxHp=sum('max'),soldiers=sum('count'),force=party.reduce((v,q)=>v+K.strength(k,k.heroes[q.j],q.j),0);
+ function frame(){frames.push({hp:sum('hp'),foe,soldiers:Math.ceil(soldiers*sum('hp')/maxHp),units:party.map(q=>[q.j,q.hp,q.max,q.hp?q.action:'휴식',Math.ceil(q.cd),q.p])})}
+ frame();
+ while(foe>0&&sum('hp')>0&&round++<40){
+ let shield=0;
+ for(const u of party){
+ if(!u.hp)continue;
+ const {r,v,j,p}=u,cast=u.cd<=0,front=p<10;
+ u.cd=cast?3+j%3:Math.max(0,u.cd-1/(1-.05*(t[12]||0)));
+ u.action=cast?K.skills[j]:'공격';
+ if(r===8){const target=party.filter(q=>q.hp>0).sort((a,b)=>a.hp/a.max-b.hp/b.max)[0];
+ const amount=Math.min(target.max-target.hp,Math.ceil((v.atk*.55+v.magic+u.skill*5+v.regen)*(cast?2:1)*(1+.1*(t[11]||0))));target.hp+=amount;healing+=amount;u.action=(cast?K.skills[j]:'치유')+' +'+amount;if(amount)continue}
+ if(r===2||r===0){shield+=Math.ceil((v.def+u.skill*3)*(r===2?1:.35)*(cast?2:1));u.action=(cast?K.skills[j]:'수호')+' +'+shield}
+ const crit=(round*31+j*17)%100<v.crit,hit=Math.ceil((u.atk+(r===3?v.magic:0))*(cast?1.3+u.skill*.08:1)*(crit?1.5+.1*(t[10]||0):1)*(1+v.speed*.04)*([1,4,8].includes(r)?front?.9:1.35:front?1.2:1));
+ damage+=Math.min(foe,hit);foe=Math.max(0,foe-hit)
+ }
+ if(foe){const alive=party.filter(q=>q.hp>0),target=alive[0];target.hp=Math.max(0,target.hp-Math.max(1,attack[n]-shield-Math.floor(target.v.def*.5)));
+ for(const u of alive)if(u.hp)u.hp=Math.min(u.max,u.hp+u.v.regen)}
+ frame()
+ }
+ return {members:party.map(q=>q.j),lead:-1,target:n,round,frames,force,enemy:power[n],soldiers,hp:sum('hp'),maxHp,foe,win:!foe,start:now,end:now+1000*(8+6*n),damage,healing,survive:party.filter(q=>q.hp).length}
+}
+function panel(k,i){
+ const c=k.citadel,t=c?.trips[i],line=c?.lines?.[i]||Array(20).fill(null);
+ if(t)return t.frames?.[0]?.units?'<div data-fight="'+i+'"></div>':'';
+ return '<div class="line28" data-line="'+i+'">'+line.map((j,p)=>'<button type="button" data-place="'+p+'" style="grid-column:span '+(j===null?2:width(j))+'">'+(p+1)+' '+(j===null?'·':DQKingdom.names[j])+'</button>').join('')+'</div><p>앞쪽 1~10 · 뒤쪽 11~20 · 드래그하여 교환</p><p>전투력 '+line.reduce((a,j)=>a+(j===null?0:DQKingdom.strength(k,k.heroes[j],j)),0)+' · 적군은 목표에서 확인</p>'
+}
+function mount(root,k){
+ for(const row of root.querySelectorAll('[data-line]')){
+ let a;row.onpointerdown=e=>{const b=e.target.closest('[data-place]');if(!b)return;a=b.dataset.place;row.setPointerCapture(e.pointerId);b.style.background='#ffdb77'};
+ row.onpointerup=e=>{const b=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-place]');row.querySelectorAll('button').forEach(q=>q.style.background='');if(a!==undefined&&b&&row.contains(b)&&a!==b.dataset.place){const trigger=document.createElement('button');trigger.dataset.act='frontAction';trigger.dataset.id=['ctshift',row.dataset.line,a,b.dataset.place].join('/');row.append(trigger);trigger.click();trigger.remove()}a=undefined};
+ }
+ for(const el of root.querySelectorAll('[data-fight]')){
+ const t=k.citadel.trips[el.dataset.fight];let prev=-1;
+ function update(){if(!el.isConnected)return;const idx=Math.min(t.frames.length-1,Math.floor((t.frames.length-1)*Math.max(0,Date.now()-t.start)/(t.end-t.start)));
+ if(idx!==prev){const f=t.frames[idx];prev=idx;el.innerHTML='<p>아군 '+t.force+' / 적군 '+t.enemy+' · 적 체력 '+f.foe+'</p><div class="enemy28">'+(t.target===2||t.target===3?'🏰':'🐲')+' <progress max="'+t.frames[0].foe+'" value="'+f.foe+'"></progress></div><div class="fight28">'+f.units.map(([j,hp,max,action,cd])=>'<section data-class="'+role(j)+'" style="opacity:'+(hp?1:.45)+';animation-delay:-'+(j%5)*.14+'s">'+body(k.heroes[j],j)+DQKingdom.names[j]+'<progress value="'+hp+'" max="'+max+'"></progress>'+hp+'/'+max+'<br>'+action+' · '+cd+'턴</section>').join('')+'</div>'+(idx===t.frames.length-1?summary(t):'')}
+ if(idx<t.frames.length-1)setTimeout(update,300)}update()
+ }
+}
+function summary(t){return (t.win?'승리':'후퇴')+' · 피해 '+t.damage+' · 치료 '+t.healing+' · 생존 '+t.survive+'/'+t.members.length}
+globalThis.DQCourt={init,busy,can,task,finish,crew,shop,loadout,role,classes,effects,boosts,battle,panel,mount,summary};
+})();
+</script>
+<script>
 (() => {
- const buildings=['병영','훈련장','영웅궁','시민 주택','펫 쉼터','시장','정원','연구소','공격력 강화 동상','방어력 강화 동상','최대 체력 강화 동상','마법 공격력 강화 동상'],cost=[16,20,24,12,20,18,10,25,20,20,25,30],targets=['잿빛 늑대','고목 트롤','북벽 왕국','강철 왕국','왕국 방어','폐허의 거미 여왕','협곡의 바위용'],roles=['공격','방어','회복'];
- const blank=()=>({size:5,lots:Object.fromEntries([['0,2',0],['4,1',2],['3,0',4],['1,3',3],['3,4',5],['0,4',6]].map(([key,type])=>[key,{type,rank:1,paid:Date.now()}])),teams:[[],[],[]],trips:{},gold:0,bells:0,album:{},rest:0});
+ const buildings=['병영','훈련장','영웅궁','시민 주택','펫 쉼터','시장','정원','연구소','검의 동상','방패의 동상','생명의 동상','마법의 동상','무기상점','치료소','쉼터','치유의 동상','용기의 동상'],cost=DQRealm.rules.build,targets=['잿빛 늑대','고목 트롤','북벽 왕국','강철 왕국','왕국 방어','폐허의 거미 여왕','협곡의 바위용'],roles=['공격','방어','회복'];
+ const blank=()=>({size:5,lots:Object.fromEntries([['0,2',0],['4,1',2],['3,0',4],['1,3',3],['3,4',5],['0,4',6]].map(([key,type])=>[key,{type,rank:1,paid:Date.now()}])),teams:[[],[],[]],trips:{},bells:0,album:{},rest:0});
  const read=k=>k.citadel||blank(),valid=(ok,msg)=>{if(!ok)throw Error(msg);};
- const tech=['공격력','방어력','최대 체력','치명타 확률','공격 속도','마법 공격력','회복력'],unlock=[1,1,1,2,2,3,3],required=[1,1,1,1,1,1,1,1,1,2,3,4];
- function tiles(key,type){const [x,y]=key.split(',').map(Number);return type===7||type===11?[key,x+','+(y+1)]:[key];}
+ const tech=['공격력','방어력','최대 체력','치명타 확률','공격 속도','마법 공격력','회복력','병사 공격','병사 방어','병사 체력','치명타 피해','치료 효과','스킬 재사용','건설 시간','훈련 시간','치료 시간'],unlock=[1,1,1,2,2,3,3,1,1,2,3,2,4,3,3,4],required=[1,1,1,1,1,1,1,1,1,2,3,4,1,1,1,3,4];
+ function tiles(key){return [key];}
  function owner(c,key){return Object.keys(c.lots).find(p=>tiles(p,c.lots[p].type).includes(key));}
  const road=(x,y)=>x===2&&y>=2||x===0&&y===0;
  function fits(c,key,type,source){return /^\d+,\d+$/.test(key)&&tiles(key,type).every(p=>{const [x,y]=p.split(',').map(Number),other=owner(c,p);return x<c.size&&y<c.size&&!road(x,y)&&(!other||other===source);});}
  const capacity=(c,k)=>(c.baseSlots??Math.max(8,Object.keys(c.lots).length-k.build[0]+1))+k.build[0]-1;
- function bonus(k,c){const b=[...(c.tech||Array(7).fill(0))];for(const l of Object.values(c.lots)){const j=[0,1,2,5][l.type-8];if(j!==undefined)b[j]+=l.rank;}for(const h of k.heroes)h.boons=b.slice();}
- function run(s,a,now){const k=DQKingdom.prepare(s.frontier.kingdom??=DQKingdom.fresh(now)),c=k.citadel??=blank(),[cmd,x,y,z]=a.id.split('/'),i=Number(x),n=Number(y),lot=c.lots[x],hero=k.heroes[k.leader||0],max=DQKingdom.stats(hero,k.leader||0).hp;
+ function bonus(k,c){c.tech??=[];while(c.tech.length<tech.length)c.tech.push(0);const b=c.tech.slice();for(const l of Object.values(c.lots)){const j=[0,1,2,5][l.type-8];if(j!==undefined)b[j]+=l.rank;if(l.type===15)b[11]+=l.rank;if(l.type===16){b[7]+=l.rank;b[8]+=l.rank}}const drill=Object.values(c.lots).reduce((v,l)=>v+(l.type===1?l.rank:0),0);b[0]+=drill;b[1]+=drill;k.drill=b;for(const h of k.heroes)h.boons=b.slice();}
+ function run(s,a,now,post){const k=DQKingdom.prepare(s.frontier.kingdom??=DQKingdom.fresh(now)),c=k.citadel??=blank(),[cmd,x,y,z]=a.id.split('/'),i=Number(x),n=Number(y),lot=c.lots[x],hero=k.heroes[k.leader||0],max=DQKingdom.stats(hero,k.leader||0).hp;
  c.crowns??=[{gold:160,xp:280,army:20},{gold:320,xp:650,army:55}];c.respawn??={};c.governed??=now;
  const days=Math.min(48,Math.max(0,Math.floor((now-c.governed)/3600000)));if(days){c.governed+=days*3600000;c.crowns.forEach((r,j)=>{r.gold+=days*10;r.xp+=days*22;r.army+=days*(j+1);r.level=Math.min(10,(r.level||1)+Math.floor(r.xp/500));if(r.xp>=500)r.xp%=500;r.hunts=(r.hunts||0)+days;r.gold+=days*(2+j);});const guard=k.build[0]*10+Math.floor(DQKingdom.totalPower(k)/15)+Object.values(c.trips).filter(t=>t.target===4).reduce((a,t)=>a+20+t.force,0);const attacker=c.crowns[1];if(attacker.army>guard){const lost=Math.min(Math.floor(k.study*.05),days*12);k.study-=lost;attacker.xp+=lost;c.lastRaid='강철 왕국의 습격 · XP '+lost+' 약탈당함';}else c.lastRaid='성 수비대가 강철 왕국을 물리쳤어요.';}
  const palace=Math.max(1,...Object.values(c.lots).filter(l=>l.type===2).map(l=>l.rank));
  k.heroes.forEach((h,j)=>{if(!h.resting)return;const ticks=Math.floor((now-h.resting)/1000);if(ticks>0){h.health=Math.min(DQKingdom.stats(h,j).hp,(h.health||1)+ticks*(palace+DQKingdom.stats(h,j).regen));h.resting+=ticks*1000;}});
  c.baseSlots??=Math.max(8,Object.keys(c.lots).length-k.build[0]+1);const day=DQEngine.dateKey(now);
- const xp=v=>{valid(k.study>=v,'XP가 부족해요.');k.study-=v;};
- if(cmd==='ctexpand'){valid(c.size<10,'최대 영토예요.');xp(10*c.size);c.size++;}
+ bonus(k,c);const xp=v=>{valid(k.study>=v,'XP가 부족해요.');k.study-=v;};
+ if(cmd==='ctexpand'){valid(c.size<10,'최대 영토예요.');xp(10*c.size);c.baseSlots=(c.baseSlots??Math.max(8,Object.keys(c.lots).length-k.build[0]+1))+2;c.size++;}
  else if(cmd==='ctbuild'){valid(buildings[n]&&fits(c,x,n)&&k.build[0]>=required[n],'빈 부지와 성 레벨을 확인하세요.');valid(Object.keys(c.lots).length<capacity(c,k),'성을 증축하면 설치 한도가 늘어나요.');xp(cost[n]);c.lots[x]={type:n,rank:1,paid:now};bonus(k,c);}
- else if(cmd==='ctmove'){valid(lot&&fits(c,y,lot.type,x),'길이나 다른 건물과 겹치는 위치예요.');delete c.lots[x];c.lots[y]=lot;}
- else if(cmd==='ctresearch'){valid(lot?.type===7&&tech[n]&&lot.rank>=unlock[n],'연구소를 먼저 증축하세요.');const levels=c.tech??=Array(7).fill(0);valid(levels[n]<lot.rank*2,'연구소 단계 한도에 도달했어요.');xp(10*(n+1)*(levels[n]+1));levels[n]++;bonus(k,c);}
- else if(cmd==='ctupgrade'){valid(lot&&(lot.type===3||lot.type>=7)&&lot.rank<5,'증축할 건물을 선택하세요.');xp(12*(lot.rank+1));lot.rank++;bonus(k,c);}
- else if(cmd==='ctalltax'||cmd==='cttax'){valid(cmd==='cttax'?lot?.type===3:Object.values(c.lots).some(l=>l.type===3),'시민 주택이 필요해요.');valid(c.taxDay!==day,'오늘의 시민 세금 1 XP를 이미 받았어요.');k.study++;c.taxDay=day;return {note:'시민 전체의 오늘 세금 +1 XP'};}
- else if(cmd==='ctsupport'){const t=c.trips[i];valid(t&&now<t.end&&!t.support,'지원할 수 없는 부대예요.');xp(20);t.support=true;t.end=Math.max(now,t.end-4000);t.win=t.win||t.hp>t.foe*.5;}
+ else if(cmd==='ctmove'){valid(lot&&fits(c,y,lot.type,x),'길이나 다른 건물과 겹치는 위치예요.');for(const job of k.jobs||[]){if(job.site===x)job.site=y;if(['lot','forge'].includes(job.kind)&&job.id===x)job.id=y;}delete c.lots[x];c.lots[y]=lot;}
+ else if(cmd==='ctresearch'){valid(lot?.type===7&&tech[n]&&lot.rank>=unlock[n],'연구소를 먼저 증축하세요.');const levels=c.tech??=Array(7).fill(0);valid(levels[n]<lot.rank*2,'연구소 단계 한도에 도달했어요.');xp(DQRealm.rules.research*(n+1)*(levels[n]+1));DQRealm.schedule(k,"tech",n,tech[n]+" 연구",now);}
+ else if(cmd==='ctupgrade'){valid(lot&&(lot.type===3||lot.type>=7)&&lot.rank<5,'증축할 건물을 선택하세요.');xp(12*(lot.rank+1));DQRealm.schedule(k,"lot",x,buildings[lot.type]+" 증축",now);}
+ else if(cmd==='ctalltax'||cmd==='cttax'){valid(cmd==='cttax'?lot?.type===3:Object.values(c.lots).some(l=>l.type===3),'시민 주택이 필요해요.');valid((!c.taxDay||day>c.taxDay),'오늘의 시민 세금 1 XP를 이미 받았어요.');k.study++;c.taxDay=day;c.taxStamp=now;return {note:'시민 전체의 오늘 세금 +1 XP'};}
+ else if(cmd==='ctsupport'){const t=c.trips[i];valid(t&&now<t.end&&!t.support,'지원할 수 없는 부대예요.');xp(20);t.support=true;t.end=Math.max(now,t.end-4000);if(!t.members)t.win=t.win||t.hp>t.foe*.5;}
  else if(cmd==='ctretreat'){valid(c.trips[i],'출정 중인 팀이 없어요.');delete c.trips[i];}
- else if(cmd==='ctfacility'){valid(lot&&[0,2,4].includes(lot.type)&&lot.rank<5,'시설 등급을 확인하세요.');xp(20*(lot.rank+1));lot.rank++;}
- else if(cmd==='ctrest'||cmd==='ctready'){const h=k.heroes[i];valid(h?.owned&&!h.trip&&!Object.values(c.trips).some(t=>t.lead===i)&&!s.frontier.run,'성에 있는 영웅을 선택하세요.');if(cmd==='ctrest'){valid(Object.values(c.lots).some(l=>l.type===2),'영웅궁을 먼저 건설하세요.');h.resting=now;}else{delete h.resting;k.leader=i;}}
- else if(cmd==='ctheal'){valid(lot?.type===2&&!hero.trip&&!s.frontier.run,'귀환한 영웅과 영웅궁이 필요해요.');hero.health=max;}
+ else if(['ctforge','cttrainH','cttrainS','cthealH','cthealS'].includes(cmd))DQCourt.task(s,k,c,cmd,x,n,now,post);
+ else if(cmd==='ctshift'){const line=c.lines?.[i],p=Number(z);valid(line&&!c.trips[i]&&[n,p].every(a=>Number.isInteger(a)&&a>=0&&a<20),'위치를 확인하세요.');[line[n],line[p]]=[line[p],line[n]];}
+ else if(cmd==='ctcare'){valid(lot?.type===4,'펫 쉼터를 선택하세요.');for(const id of Object.keys(c.petRest||{}))c.petRest[id]=now;}
+ else if(cmd==='ctpause'){valid(lot?.type===14,'쉼터를 선택하세요.');c.breakUntil=now+30000;c.rest=now;let seats=2*lot.rank;c.guests=[];for(const [j,h] of k.heroes.entries()){if(seats>0&&h.owned&&!h.trip&&!DQCourt.busy(k,j)&&!Object.values(c.trips).some(t=>t.lead===j||t.members?.includes(j))&&!s.frontier.run){seats--;c.guests.push(DQKingdom.names[j]);h.health=Math.min(DQKingdom.stats(h,j).hp,(h.health??Infinity)+10*lot.rank);}}}
+ else if(cmd==='ctfacility'){valid(lot&&[0,1,2,4,5,6].includes(lot.type)&&lot.rank<5,'시설 등급을 확인하세요.');xp(20*(lot.rank+1));DQRealm.schedule(k,"lot",x,buildings[lot.type]+" 증축",now);}
+ else if(cmd==='ctrest'||cmd==='ctready'){const h=k.heroes[i];valid(h?.owned&&!DQCourt.busy(k,i)&&!h.trip&&!Object.values(c.trips).some(t=>t.lead===i||t.members?.includes(i))&&!s.frontier.run,'성에 있는 영웅을 선택하세요.');if(cmd==='ctrest'){valid(Object.values(c.lots).some(l=>l.type===2),'영웅궁을 먼저 건설하세요.');h.resting=now;}else{delete h.resting;k.leader=i;}}
+ else if(cmd==='ctheal'){valid(lot?.type===2&&!DQCourt.busy(k,k.leader||0)&&!Object.values(c.trips).some(t=>t.lead===(k.leader||0)||t.members?.includes(k.leader||0))&&!hero.trip&&!s.frontier.run,'귀환한 영웅과 영웅궁이 필요해요.');hero.health=max;}
  else if(cmd==='ctphoto'){valid(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(a.image)&&a.image.length<250000,'사진 저장에 실패했어요.');c.photos??=[];const photo={image:a.image,score:hero.best||0,at:now,hero:k.leader||0};if(c.photos.length>=12)throw Error("앨범이 가득 찼어요. 사진을 먼저 삭제하세요.");c.photos.push(photo);c.album[k.leader||0]=photo;}
  else if(cmd==='ctdelete'){valid(c.photos?.[i],'사진을 선택하세요.');const [p]=c.photos.splice(i,1);if(c.album[p.hero]?.at===p.at){const prev=c.photos.filter(v=>v.hero===p.hero).at(-1);if(prev)c.album[p.hero]=prev;else delete c.album[p.hero];}}
  else if(cmd==='ctmember'){valid(c.teams[i]&&!c.trips[i]&&s.companions?.book[y]?.bond===100&&roles[Number(z)],'길들인 펫과 포지션을 선택하세요.');valid(!c.teams.some((team,j)=>j!==i&&team.some(p=>p.id===y)),'이미 다른 팀에 배정된 펫이에요.');const team=c.teams[i].filter(p=>p.id!==y);valid(team.length<3,'팀은 최대 세 마리예요.');c.teams[i]=[...team,{id:y,role:Number(z)}];}
  else if(cmd==='ctclear'){valid(c.teams[i]&&!c.trips[i],'원정 중에는 편성을 바꿀 수 없어요.');c.teams[i]=[];}
- else if(cmd==='ctsend'){const team=c.teams[i];valid(team?.length>=2&&!c.trips[i]&&targets[n]&&!Object.values(c.trips).some(t=>t.target===n),'두 마리 이상 편성하고 비어 있는 목표를 선택하세요.');valid(!(c.respawn[n]>now),'아직 다시 나타나지 않았어요.');const lead=Number(z??-1),h=k.heroes[lead];if(lead>=0)valid(h?.owned&&!h.trip&&!h.resting&&!Object.values(c.trips).some(t=>t.lead===lead)&&s.frontier.run?.legion?.leader!==lead,'이미 출전한 영웅이에요.');const soldiers=h?DQKingdom.sum(h.army):0,force=h?DQKingdom.strength(k,h,lead):0;valid(team.every(p=>(c.petRest?.[p.id]||0)<=now),'쉼터에서 회복 중인 펫이 있어요.');const levels=team.map(p=>Math.max(1,s.companions.book[p.id].level||1));let hp=team.reduce((sum,p,j)=>sum+18+3*levels[j],0),foe=n===2||n===3?c.crowns[n-2].army*4:[600,730,100,150,90,940,1100][n],round=0;hp+=soldiers*20+(h?DQKingdom.stats(h,lead).hp:0);const maxHp=hp,frames=[{hp,foe,soldiers}];
- while(hp>0&&foe>0&&round++<40){const leader=h?DQKingdom.stats(h,lead):null;let attack=leader?(force+(lead===3?leader.magic:0))*(1+leader.speed*.06)*(1+leader.crit/100):0,guard=(n===4?k.build[0]*10:0)+(leader?.def||0),heal=leader?.regen||0;team.forEach((p,j)=>{const v=levels[j];attack+=v+(p.role===0?8:3);if(p.role===1)guard+=4+v;if(p.role===2)heal+=4+v;});foe-=attack;if(foe>0){hp-=Math.max(1,[30,36,18,24,20,45,54][n]-guard);if(hp>0)hp=Math.min(maxHp,hp+heal);}frames.push({hp:Math.max(0,hp),foe:Math.max(0,foe),soldiers:Math.ceil(soldiers*Math.max(0,hp)/maxHp)});}
+ else if(cmd==='ctline'||cmd==='ctdeploy'){
+ const lines=c.lines??=Array.from({length:3},()=>Array(20).fill(null)),line=lines[i],K=DQKingdom;
+ const free=j=>!DQCourt.busy(k,j)&&k.heroes[j]?.owned&&!k.heroes[j].trip&&!k.heroes[j].resting&&!s.frontier.run?.legion?.royal&&s.frontier.run?.legion?.leader!==j&&!Object.values(c.trips).some(t=>t.lead===j||t.members?.includes(j));
+ valid(line&&!c.trips[i],'원정 중에는 편성을 바꿀 수 없어요.');
+ if(cmd==='ctline'){
+ const p=Number(z);valid(Number.isInteger(p)&&p>=0&&p<20&&(n===-1||free(n)),'영웅과 위치를 확인하세요.');
+ for(const [ix,row] of lines.entries())if(row.includes(n)){valid(!c.trips[ix],'다른 팀이 출전 중입니다.');row[row.indexOf(n)]=null;}
+ line[p]=n<0?null:n;
+ }else{
+ const members=line.filter(j=>j!==null);
+ valid(members.length&&members.every(free)&&targets[n]&&!Object.values(c.trips).some(t=>t.target===n)&&!(c.respawn[n]>now),'대기 영웅과 비어 있는 목표를 선택하세요.');
+ c.trips[i]=DQCourt.battle(k,line,n,now);
+ }}
+ else if(cmd==='ctsend'){const team=c.teams[i];valid(team?.length>=2&&!c.trips[i]&&targets[n]&&!Object.values(c.trips).some(t=>t.target===n),'두 마리 이상 편성하고 비어 있는 목표를 선택하세요.');valid(!(c.respawn[n]>now),'아직 다시 나타나지 않았어요.');const lead=Number(z??-1),h=k.heroes[lead];if(lead>=0)valid(!DQCourt.busy(k,lead)&&h?.owned&&!h.trip&&!h.resting&&!Object.values(c.trips).some(t=>t.lead===lead||t.members?.includes(lead))&&s.frontier.run?.legion?.leader!==lead,'이미 출전한 영웅이에요.');const soldiers=h?DQKingdom.sum(h.army):0,force=h?DQKingdom.strength(k,h,lead):0;valid(team.every(p=>(c.petRest?.[p.id]||0)<=now),'쉼터에서 회복 중인 펫이 있어요.');const levels=team.map(p=>Math.max(1,s.companions.book[p.id].level||1));let hp=team.reduce((sum,p,j)=>sum+18+3*levels[j],0),foe=n===2||n===3?1000+c.crowns[n-2].army*20:[600,730,100,150,90,940,1100][n],round=0;hp+=soldiers*20+(h?DQKingdom.stats(h,lead).hp:0);const maxHp=hp,frames=[{hp,foe,soldiers}];
+ while(hp>0&&foe>0&&round++<40){const leader=h?DQKingdom.stats(h,lead):null;let attack=leader?(force+(lead===3?leader.magic:0))*(1+leader.speed*.06)*(1+leader.crit/100):0,guard=(n===4?k.build[0]*10:0)+(leader?.def||0),heal=leader?.regen||0;team.forEach((p,j)=>{const v=levels[j];attack+=v+(p.role===0?8:3);if(p.role===1)guard+=4+v;if(p.role===2)heal+=4+v;});foe-=attack;if(foe>0){hp-=Math.max(1,[30,36,65,90,20,45,54][n]-guard);if(hp>0)hp=Math.min(maxHp,hp+heal);}frames.push({hp:Math.max(0,hp),foe:Math.max(0,foe),soldiers:Math.ceil(soldiers*Math.max(0,hp)/maxHp)});}
  c.trips[i]={target:n,end:now+1000*(8+n*6),win:foe<=0,round,frames,lead,soldiers,force,start:now,hp:Math.max(0,hp),foe:Math.max(0,foe),maxHp};}
- else if(cmd==='ctclaim'){const t=c.trips[i];valid(t&&now>=t.end,'아직 원정 중이에요.');delete c.trips[i];c.petRest??={};for(const p of c.teams[i])c.petRest[p.id]=now+Math.ceil(20000/Math.max(1,...Object.values(c.lots).filter(l=>l.type===4).map(l=>l.rank)));if(!t.win)return {note:'퇴각 · 펫들이 성으로 돌아왔어요.'};const r=c.crowns[t.target-2];if(t.lead>=0){const h=k.heroes[t.lead];h.health=Math.max(1,Math.floor(DQKingdom.stats(h,t.lead).hp*t.hp/t.maxHp));}const gold=r?Math.ceil(r.gold*.2):t.target===0?12:0,award=r?Math.ceil(r.xp*.2):t.target===1?300:t.target===4?35:t.target===5?480:t.target===6?750:0;if(r){r.gold-=gold;r.xp-=award;}if(t.target<2||t.target>4)c.respawn[t.target]=now+30000;c.gold+=gold;k.study+=award;return {note:'원정 승리 · '+gold+' 방울 골드 · '+award+' XP'};}
- else if(cmd==='ctbell'){valid(c.gold>=10,'방울 골드 10개가 필요해요.');c.gold-=10;c.bells++;(s.expedition??={charms:2,wild:null}).charms++;}
+ else if(cmd==='ctclaim'){const t=c.trips[i];valid(t&&now>=t.end,'아직 원정 중이에요.');delete c.trips[i];c.rest=now+15000;c.returned=t.soldiers||0;c.petRest??={};for(const j of t.members||[]){const h=k.heroes[j];h.health=Math.max(1,Math.floor(t.frames?.at(-1)?.units?Math.min(DQKingdom.stats(h,j).hp,t.frames.at(-1).units.find(u=>u[0]===j)[1]):(h.health??DQKingdom.stats(h,j).hp)*t.hp/t.maxHp));}for(const p of t.members?[]:c.teams[i])c.petRest[p.id]=now+Math.ceil(20000/Math.max(1,...Object.values(c.lots).filter(l=>l.type===4).map(l=>l.rank)));if(t.members&&t.damage!==undefined)c.report=DQCourt.summary(t)+' · 보상 없음';if(!t.win)return {note:c.report&&t.members?c.report:'퇴각 · 펫들이 성으로 돌아왔어요.'};const r=c.crowns[t.target-2];if(t.lead>=0){const h=k.heroes[t.lead];h.health=Math.max(1,Math.floor(DQKingdom.stats(h,t.lead).hp*t.hp/t.maxHp));}const gold=r?Math.ceil(r.gold*.2):t.target===0?12:0,award=r?Math.ceil(r.xp*.2):t.target===1?300:t.target===4?35:t.target===5?480:t.target===6?750:0;if(r){r.gold-=gold;r.xp-=award;}if(t.target<2||t.target>4)c.respawn[t.target]=now+30000;s.gold=(s.gold||0)+gold;k.study+=award;if(t.members&&t.damage!==undefined)c.report=DQCourt.summary(t)+" · "+gold+" 골드 · "+award+" XP";return {note:'원정 승리 · '+gold+' 골드 · '+award+' XP'};}
+ else if(cmd==='ctbell'){valid(s.gold>=10,'골드 10개가 필요해요.');s.gold-=10;c.bells++;(s.expedition??={charms:2,wild:null}).charms++;}
  else throw Error('알 수 없는 성 명령이에요.');return {note:'성 기록을 저장했어요.'};}
 
  function back(k,g,now){if(!k||!g)return;const c=k.citadel??=blank(),h=k.heroes[g.leader??k.leader??0],max=DQKingdom.stats(h,g.leader??k.leader??0).hp;h.health=Math.max(1,(h.health??max)-Math.ceil(g.tick/4));h.best=Math.max(h.best||0,g.score);c.hall??={};for(const [key,value] of Object.entries({attack:g.bonus||0,damage:g.peakDamage||0,kills:(c.hall.kills||0)+(g.kills||0),sieges:(c.hall.sieges||0)+(g.mode==="siege"&&g.boss===0&&g.row===9?1:0),army:g.peakCount||g.count})){if(value>(c.hall[key]||0)){c.hall[key]=value;c.notice="새로운 최고 기록 달성!";}}if(g.roster)for(const pack of g.roster){const lost=Math.max(0,h.army[pack.j]-pack.n);h.army[pack.j]-=lost;k.injured[pack.j]+=lost;}k.reserve[0]+=Math.min(g.recruits||0,g.count);c.restLeader=g.leader??k.leader??0;c.rest=now+15000;c.returned=Math.min(g.troops?.count||0,g.count)+Math.min(g.recruits||0,g.count);}
- globalThis.DQCitadel={capacity,tech,unlock,required,road,tiles,owner,fits,buildings,cost,targets,roles,read,run,back};
+ globalThis.DQCitadel={bonus,capacity,tech,unlock,required,road,tiles,owner,fits,buildings,cost,targets,roles,read,run,back};
 })();
 
 </script>
@@ -1108,12 +1285,13 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
  function preview(level){const w=67+level*8,h=14+level*3;let svg='<svg viewBox="0 0 150 74" aria-label="성 레벨 '+level+'"><path fill="#d8eef8" d="M0 0h150v74H0z"/><path fill="#77b767" d="M10 59l52-18 76 14-52 17z"/>';
  for(let i=0;i<level+2;i++){const x=65-w/2+i*w/(level+1),y=53+Math.abs(i-level/2);svg+='<path fill="#bbc7cc" stroke="#84969e" d="M'+x+' '+y+'v-'+h+'l5-3 5 3v'+h+'z"/><path fill="#2d72bc" d="M'+(x-2)+' '+(y-h)+'l7-13 7 13z"/>';}
  return svg+'<path fill="#c3cdd0" d="M45 56V36l26-6 33 7v18l-33 8z"/><path fill="#367dc2" d="M42 36l13-16 19-4 34 21-37-5z"/></svg>';}
- function controls(k){const lv=k.build[0];return '<section class="castle-command"><h3>성 관리 · Lv.'+lv+'</h3><div class="castle-compare">'+[lv,Math.min(5,lv+1)].map((n,i)=>'<figure>'+preview(n)+'<figcaption>'+(i?'증축 후':'현재')+' · Lv.'+n+'</figcaption></figure>').join('')+'</div><p>보유 '+k.study+' XP · '+(lv<5?'필요 '+30*(lv+1)+' XP · 성벽 방어 '+lv*10+' → '+(lv+1)*10:'최대 레벨')+'</p>'+(lv===1?'<p>① 보유 XP 확인　② 증축 후 모습 비교　③ 성 업그레이드 선택</p>':'')+DQView.btn('frontAction','성 업그레이드','btn soft','kbuild/0',lv>=5||k.study<30*(lv+1))+'<button class="btn soft" data-tour-open>성 관람하기</button>'+DQView.btn('frontAction','전체 세금 수금','btn soft','ctalltax')+'</section>';}
- function mount(root,k){const c=DQCitadel.read(k),sites=defaultSites.map(p=>p.slice()),index=[2,2,3,5,4,6,7];for(const [key,l] of Object.entries(c.lots)){const [x,y]=key.split(',').map(Number),i=index[l.type];if(i!==undefined)sites[i]=[3+Math.floor(x*9/c.size),3+Math.floor(y*9/c.size)];}const open=root.querySelector('[data-tour-open]');if(!open)return;open.onclick=()=>{if(root.querySelector('.eye-tour'))return;const el=document.createElement('section');el.className='eye-tour';el.innerHTML='<strong data-room></strong><canvas width="440" height="275" tabindex="0"></canvas><label>확대 <input type="range" min="70" max="155" value="100"></label><div>'+[['left','왼쪽 보기'],['up','앞으로'],['down','뒤로'],['right','오른쪽 보기'],['enter','입장 / 나가기'],['map','성 밖 지도'],['exit','관람 종료']].map(([v,n])=>'<button class="btn soft" data-move="'+v+'">'+n+'</button>').join('')+'</div>';open.parentElement.after(el);
- const cv=el.querySelector('canvas'),ctx=cv.getContext('2d'),keys=new Set();let x=8.5,y=13.4,a=-Math.PI/2,room=-1,world=false,prev=0,near=0;const held={};cv.focus();el.scrollIntoView({block:'nearest'});
- function cell(i,j){if(i<0||j<0||i>=16||j>=16)return 1;if(room>=0){if(i===2||j===2||i===13||j===13)return 2;if(room===2&&[4,11].includes(i)&&j%3===0)return 22;if(room===3&&j===4&&i%3===0)return 23;if(room===4&&(i===5||i===10)&&j===5)return 24;if(room===6&&j===6&&i%3===1)return 25;return 0;}if(i===0||j===0||i===15||j===15)return 1;
+ function controls(k){const lv=k.build[0];return '<section class="castle-command"><h3>성 관리 · 건설 한도 +1 · 증축 기본 30분 · Lv.'+lv+'</h3><div class="castle-compare">'+[lv,Math.min(5,lv+1)].map((n,i)=>'<figure>'+preview(n)+'<figcaption>'+(i?'증축 후':'현재')+' · Lv.'+n+'</figcaption></figure>').join('')+'</div><p>보유 '+k.study+' XP · '+(lv<5?'필요 '+30*(lv+1)+' XP · 성벽 방어 '+lv*10+' → '+(lv+1)*10:'최대 레벨')+'</p>'+(lv===1?'<p>① 보유 XP 확인　② 증축 후 모습 비교　③ 성 업그레이드 선택</p>':'')+DQView.btn('frontAction','성 업그레이드','btn soft','kbuild/0',lv>=5||k.study<30*(lv+1)||k.jobs?.some(j=>j.kind==='build'&&j.id===0))+'<button class="btn soft" data-tour-open>성 관람하기</button>'+DQView.btn('frontAction','전체 세금 수금','btn soft','ctalltax')+'</section>';}
+ function mount(root,k){const c=DQCitadel.read(k),sites=[[8,14],[8,1]],names=['성문','왕궁'];for(const [key,l] of Object.entries(c.lots)){const [x,y]=key.split(',').map(Number);sites.push([2+Math.floor(x*12/c.size),2+Math.floor(y*12/c.size)]);names.push(DQCitadel.buildings[l.type]+' Lv.'+l.rank);} const open=root.querySelector('[data-tour-open]');if(!open)return;open.onclick=()=>{if(root.querySelector('.eye-tour'))return;const el=document.createElement('section');el.className='eye-tour';el.innerHTML='<strong data-room></strong><canvas width="440" height="275" tabindex="0"></canvas><label>확대 <input type="range" min="70" max="155" value="100"></label><div>'+[['left','왼쪽 보기'],['up','앞으로'],['down','뒤로'],['right','오른쪽 보기'],['enter','입장 / 나가기'],['map','성 밖 지도'],['exit','관람 종료']].map(([v,n])=>'<button class="btn soft" data-move="'+v+'">'+n+'</button>').join('')+'</div>';open.parentElement.after(el);
+ const visits=document.createElement('select');visits.setAttribute('aria-label','건물 내부 바로 관람');visits.innerHTML='<option value="-1">성 안길</option>'+names.map((n,i)=>'<option value="'+i+'">'+n+'</option>').join('');el.prepend(visits);visits.onchange=()=>{room=Number(visits.value);x=8;y=room<0?13.4:11;a=-Math.PI/2;cv.focus()};
+ const cv=el.querySelector('canvas'),ctx=cv.getContext('2d'),keys=new Set();let x=8.5,y=13.4,a=-Math.PI/2,room=-1,world=false,prev=0,near=0;const held={};cv.onwheel=e=>{e.preventDefault();const z=el.querySelector('input');z.value=Number(z.value)-Math.sign(e.deltaY)*8};cv.focus();el.scrollIntoView({block:'nearest'});
+ function cell(i,j){if(i<0||j<0||i>=16||j>=16)return 1;if(room>=0){if(i===2||j===2||i===13||j===13)return 2;if((names[room]?.startsWith('병영')||names[room]?.startsWith('치료소')||names[room]?.startsWith('쉼터'))&&[4,11].includes(i)&&j%3===0)return 22;if(names[room]?.startsWith('영웅궁')&&j===4&&i%3===0)return 23;if(names[room]?.startsWith('펫 쉼터')&&(i===5||i===10)&&j===5)return 24;if(names[room]?.startsWith('시장')&&j===6&&i%3===1)return 25;return 0;}if(i===0||j===0||i===15||j===15)return 1;
  const idx=sites.findIndex(([u,v],n)=>n>0&&u===i&&v===j);return idx<0?0:idx+2;}
- function move(v){if(v==='exit'){el.remove();return;}if(v==='map'){el.remove();root.querySelector('[data-march]')?.scrollIntoView({block:'center'});return;}if(v==='enter'){if(world)return;if(room>=0){[x,y]=[sites[room][0]+.5,sites[room][1]+1.45];room=-1;}else if(near>=0){room=near;x=8;y=11;a=-Math.PI/2;}}}
+ function move(v){if(v==='exit'){el.remove();return;}if(v==='map'){el.remove();root.querySelector('[data-march]')?.scrollIntoView({block:'center'});return;}if(v==='enter'){if(world)return;if(room>=0){[x,y]=[sites[room][0]+.5,sites[room][1]+1.45];room=-1;visits.value=-1;}else if(near>=0){room=near;visits.value=room;x=8;y=11;a=-Math.PI/2;}}}
  el.querySelectorAll('[data-move]').forEach(b=>{let v=b.dataset.move;if(['exit','map','enter'].includes(v))b.onclick=()=>move(v);else{b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);held[v]=true};b.onlostpointercapture=()=>held[v]=false;}});
  cv.onkeydown=e=>{const key=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright','w','s','a','d','enter'].includes(key)){e.preventDefault();keys.add(key);if(key==='enter'&&!e.repeat)move('enter');}};cv.onkeyup=e=>keys.delete(e.key.toLowerCase());cv.onblur=()=>keys.clear();
  function draw(t){if(!cv.isConnected)return;const dt=Math.min(.05,(t-prev)/1000);prev=t;
@@ -1122,17 +1300,119 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
  near=room<0?sites.findIndex(([u,v])=>Math.hypot(x-u-.5,y-v-.5)<1.8):-1;
  el.querySelector('[data-room]').textContent=world?'성 밖 지도':room>=0?names[room]+' 내부':near>=0?names[near]+' 입구':'성 안길';
  if(world){ctx.fillStyle='#393c32';ctx.fillRect(0,0,440,275);sites.forEach(([u,v],i)=>{ctx.fillStyle='#bdac91';ctx.fillText(names[i],u*24,v*16);});ctx.fillStyle='#dab58b';ctx.fillRect(x*24,y*16,5,5);requestAnimationFrame(draw);return;}
- const sky=ctx.createLinearGradient(0,0,0,275);sky.addColorStop(0,room>=0?'#201b19':'#323943');sky.addColorStop(.48,'#746958');sky.addColorStop(.5,'#51483c');sky.addColorStop(1,'#292723');ctx.fillStyle=sky;ctx.fillRect(0,0,440,275);
+ const sky=ctx.createLinearGradient(0,0,0,275);sky.addColorStop(0,room>=0?'#f8dfa6':'#65c8fb');sky.addColorStop(.48,'#dcfaff');sky.addColorStop(.5,room>=0?'#dab887':'#b9e960');sky.addColorStop(1,room>=0?'#bc8551':'#73bf39');ctx.fillStyle=sky;ctx.fillRect(0,0,440,275);
  const lens=200*Number(el.querySelector('input').value)/100,zbuf=[];for(let sx=0;sx<440;sx+=2){const angle=a+Math.atan((sx-220)/lens),dx=Math.cos(angle),dy=Math.sin(angle);let hit=0,d=.03;while(d<24&&!hit){hit=cell(Math.floor(x+d*dx),Math.floor(y+d*dy));if(!hit)d+=.055;}const depth=Math.max(.12,d*Math.cos(angle-a));zbuf[sx/2]=depth;const base=137+95/depth,high=(hit>=22?.55:hit===1?1.3+k.build[0]*.18:hit===3?2.6+k.build[0]*.24:1.8)*lens/depth,top=base-high;
- const u=(x+d*dx+y+d*dy)%1;for(let sy=Math.max(0,Math.floor(top));sy<Math.min(275,base);sy+=3){const row=Math.floor((base-sy)*depth/19),grain=Math.sin(row*27+Math.floor(u*9)*13)*5;const mortar=((base-sy)*depth%19<2||((u*4+row*.5)%1)<.07)?-14:0;const shade=Math.round(79+grain+mortar-Math.min(28,depth*1.2));ctx.fillStyle='rgb('+shade+','+(shade-5)+','+(shade-12)+')';ctx.fillRect(sx,sy,2,3);}
- if(hit>2&&hit<10){ctx.fillStyle='#382d2a';ctx.fillRect(sx,top-(.3+Math.sin(u*Math.PI)*.4)*lens/depth,2,(.3+Math.sin(u*Math.PI)*.4)*lens/depth);}
+ const u=(x+d*dx+y+d*dy)%1;for(let sy=Math.max(0,Math.floor(top));sy<Math.min(275,base);sy+=3){const row=Math.floor((base-sy)*depth/19),grain=Math.sin(row*27+Math.floor(u*9)*13)*5;const mortar=((base-sy)*depth%19<2||((u*4+row*.5)%1)<.07)?-14:0;const shade=Math.round(222+grain+mortar-Math.min(28,depth*1.2));ctx.fillStyle='rgb('+shade+','+(shade-5)+','+(shade+5)+')';ctx.fillRect(sx,sy,2,3);}
+ if(room<0&&hit>2){ctx.fillStyle='#2877cc';ctx.fillRect(sx,top-(.3+Math.sin(u*Math.PI)*.4)*lens/depth,2,(.3+Math.sin(u*Math.PI)*.4)*lens/depth);}
  }
- const people=room===2?Math.min(80,DQKingdom.housed(k)):room===3?k.heroes.filter(h=>h.owned&&!h.trip).length:room===4?Object.keys(root._petBook||{}).length:room===-1?6:2;
- for(let i=0;i<people;i++){const px=(room<0?4:5)+i%5*1.2+.3*Math.sin(t/1400+i),py=(room<0?9:7)+Math.floor(i/5);const vx=px-x,vy=py-y,dep=vx*Math.cos(a)+vy*Math.sin(a);if(dep<.3)continue;const sx=220+lens*(-vx*Math.sin(a)+vy*Math.cos(a))/dep;if(!(sx>=0&&sx<440)||dep>zbuf[Math.floor(sx/2)])continue;const h=lens*(room===4?.4:.83)/dep,base=137+95/dep;ctx.fillStyle=room===3?'#5b3034':'#353c40';if(room===4){ctx.fillStyle='#665040';ctx.fillRect(sx-h*.35,base-h*.55,h*.65,h*.35);ctx.fillRect(sx-h*.25,base-h*.22,h*.09,h*.22);ctx.fillRect(sx+h*.15,base-h*.22,h*.09,h*.22);}else{ctx.beginPath();ctx.moveTo(sx,base-h*.79);ctx.lineTo(sx+h*.23,base-h*.27);ctx.lineTo(sx-h*.2,base-h*.27);ctx.fill();for(const v of [-1,1])ctx.fillRect(sx+v*h*.09,base-h*.29,h*.07,h*.26);}ctx.beginPath();ctx.arc(sx,base-h*.84,h*.13,0,7);ctx.fillStyle='#997f63';ctx.fill();}
- requestAnimationFrame(draw);}requestAnimationFrame(draw);};}
+ const people=names[room]?.startsWith('병영')?Math.min(80,DQKingdom.housed(k)):names[room]?.startsWith('영웅궁')?k.heroes.filter(h=>h.owned&&!h.trip).length:names[room]?.startsWith('펫 쉼터')?Object.keys(root._petBook||{}).length:room===-1?6:2;
+ for(let i=0;i<people;i++){const px=(room<0?4:5)+i%5*1.2+.3*Math.sin(t/1400+i),py=(room<0?9:7)+Math.floor(i/5);const vx=px-x,vy=py-y,dep=vx*Math.cos(a)+vy*Math.sin(a);if(dep<.3)continue;const sx=220+lens*(-vx*Math.sin(a)+vy*Math.cos(a))/dep;if(!(sx>=0&&sx<440)||dep>zbuf[Math.floor(sx/2)])continue;const h=lens*(names[room]?.startsWith('펫 쉼터')?.4:.83)/dep,base=137+95/dep;ctx.fillStyle=['#3f65b7','#df8340','#7859bb','#449171'][i%4];if(names[room]?.startsWith('펫 쉼터')){ctx.fillStyle='#665040';ctx.fillRect(sx-h*.35,base-h*.55,h*.65,h*.35);ctx.fillRect(sx-h*.25,base-h*.22,h*.09,h*.22);ctx.fillRect(sx+h*.15,base-h*.22,h*.09,h*.22);}else{ctx.beginPath();ctx.moveTo(sx,base-h*.79);ctx.lineTo(sx+h*.23,base-h*.27);ctx.lineTo(sx-h*.2,base-h*.27);ctx.fill();for(const v of [-1,1])ctx.fillRect(sx+v*h*.09,base-h*.29,h*.07,h*.26);}ctx.beginPath();ctx.arc(sx,base-h*.84,h*.13,0,7);ctx.fillStyle='#997f63';ctx.fill();}
+ if(room>=0){const n=names[room],icons=n.startsWith('치료소')?'🛏️   🩹   🧪   🛏️':n.startsWith('병영')?'🛏️   ⚔️   🛡️   🛏️':n.startsWith('훈련장')?'🎯   🏹   ⚔️':n.startsWith('쉼터')?'🪑   🛏️   🪑':n.startsWith('무기')?'⚒️   🗡️   ⚒️':n.startsWith('연구')?'🔬   📚   ⚗️':'🪴   🕯️   🪴';ctx.font='31px sans-serif';ctx.fillText(icons,98,208)}requestAnimationFrame(draw);}requestAnimationFrame(draw);};}
  globalThis.DQTour={mount,controls,preview};
 })();
 
+</script>
+<script>
+(()=>{
+function make(cv,k,c){
+ const N=c.size,L=k.build[0],W=1100,H=976,dx=845/N,dy=650/N,ox=128,oy=206;
+ cv.width=W;cv.height=H;
+ const base=document.createElement('canvas');base.width=W;base.height=H;
+ let g=base.getContext('2d'),z=1,panX=0,panY=0,rot=0,prev='',tick=0;
+ const ink='#434063',gold='#ffbd33',stone='#fff9ec',blue='#1964d8',wood='#914627';
+ function paint(f,s=ink,w=2){if(f){g.fillStyle=f;g.fill()}if(s){g.strokeStyle=s;g.lineWidth=w;g.stroke()}}
+ function box(x,y,w,h,f,s=ink,r=2){g.beginPath();g.roundRect(x,y,w,h,r);paint(f,s)}
+ function oval(x,y,w,h,f,s=null){g.beginPath();g.ellipse(x,y,w,h,0,0,7);paint(f,s)}
+ function poly(p,f,s=ink,w=2){g.beginPath();for(let i=0;i<p.length;i+=2)g.lineTo(p[i],p[i+1]);g.closePath();paint(f,s,w)}
+ function line(x,y,a,b,f,w=2){g.beginPath();g.moveTo(x,y);g.lineTo(a,b);paint(null,f,w)}
+ function shade(y,h,...colors){const a=g.createLinearGradient(0,y,0,y+h);colors.forEach((f,i)=>a.addColorStop(i/(colors.length-1),f));return a}
+ function local(x,y,s,fn){g.save();g.translate(x,y);g.scale(s,s);fn();g.restore()}
+ function txt(t,x,y,n=16,f='white'){g.textAlign='center';g.font='bold '+n+'px sans-serif';g.lineWidth=4;g.strokeStyle='#273756';g.strokeText(t,x,y);g.fillStyle=f;g.fillText(t,x,y)}
+ function flag(x,y){line(x,y,x,y-34,wood,4);poly([x,y-32,x+31,y-28,x+23,y-21,x+30,y-16,x,y-18],blue);line(x+3,y-30,x+26,y-27,'#53d9ff');oval(x,y-34,4,4,gold,wood)}
+ function flowers(x,y){oval(x,y,15,6,'#558d31');for(let i=0;i<7;i++)oval(x+12*Math.cos(i*2.6),y-4+5*Math.sin(i*2.6),3,3,['#fff','#ff82a9','#ffe45e'][i%3])}
+ function tree(x,y,s){local(x,y,s,()=>{oval(0,0,28,8,'#39682866');box(-5,-27,10,26,wood);for(let [a,b,r] of [[-10,-22,18],[11,-24,19],[0,-41,20]])oval(a,b,r,r,shade(b-r,r*2,'#c2ef41','#69c32c','#21824d'),'#338348')})}
+ function roof(x,y,w,h,red=false){const f=shade(y-h,h,...(red?['#ffe574','#e36428','#aa3a23']:['#62edff','#1a91fc','#1743bd']));poly([x-w/2,y,x-w*.28,y-h,x+w*.28,y-h,x+w/2,y],f);for(let i=1;i<4;i++)line(x-w*(.5-.055*i),y-h*i/4,x+w*(.5-.055*i),y-h*i/4,'#1b327b88');line(x-w/2,y,x+w/2,y,gold,3)}
+ function door(x,y,w,h,f=wood){g.beginPath();g.moveTo(x-w/2,y);g.lineTo(x-w/2,y-h+w/2);g.arc(x,y-h+w/2,w/2,Math.PI,Math.PI*2);g.lineTo(x+w/2,y);g.closePath();paint(f);line(x,y-h+2,x,y,ink);line(x-w*.42,y-h*.36,x+w*.42,y-h*.36,gold,3)}
+ function wall(x,y,w,h){box(x,y,w,h,shade(y,h,'#908db0','#e8e4e7','#bcbacf'));for(let i=1;i<h/13;i++){line(x,y+13*i,x+w,y+13*i,'#aaa2bd');for(let a=12+i%2*14;a<w;a+=30)line(x+a,y+13*i-12,x+a,y+13*i,'#b5b1c7')}box(x-2,y-4,w+4,9,stone);for(let i=0;i<w-16;i+=32)box(x+i,y-16,17,15,stone)}
+ function tower(x,y,s){local(x,y,s,()=>{wall(-28,-77,56,77);box(-33,-84,66,19,stone);door(0,-26,12,29,'#ffe787');poly([-36,-84,0,-147,36,-84],shade(-147,64,'#50deff',blue,'#1937a7'));for(let i=1;i<4;i++)line(-9*i,-147+i*16,9*i,-147+i*16,'#164cb3');line(0,-140,-21,-87,'#7ee8ff',3);oval(0,-146,5,5,gold,wood);if(L>1&&s<1)flag(0,-138)})}
+ function palace(){local(550,205,.88+.03*L,()=>{for(let i of [-1,1]){tower(i*110,0,.86);tower(i*74,-39,.76);if(L>=3)tower(i*150,0,.65)}
+ wall(-84,-75,168,75);box(-55,-129,110,64,stone);roof(0,-122,154,46);roof(0,-69,198,41);poly([-52,-78,0,-147,52,-78,52,0,-52,0],stone);poly([-61,-79,0,-159,61,-79,51,-76,0,-139,-51,-76],blue);door(0,-79,26,39,'#ffda48');door(0,0,57,71,blue);for(let j of [-1,1]){box(j*72-10,-62,20,48,blue);txt('✦',j*72,-32,18,gold)}flag(0,-150);if(L>=4)for(let j of [-1,1])flag(j*44,-163)})}
+ function building(type,rank){
+ oval(0,39,47,9,'#34561066');
+ if(type===6){tree(-17,37,.86);tree(17,30,1);flowers(0,38);return}
+ if(type>=8&&type<=11||type>=15){const f=rank>2||type===15?gold:'#e3e5f0';if(type===15)for(const d of [-1,1])poly([0,0,43*d,-34,36*d,-7,9*d,10],stone,wood);if(type===9)poly([-40,-15,-18,-20,-10,0,-24,17,-40,0],blue);if(type===16)flag(-23,5);box(-30,24,60,16,'#9f9ebb');box(-24,16,48,11,stone);box(-10,-12,20,28,f);oval(0,-21,14,15,f,ink);poly([-18,-24,0,-43,18,-24],f);box(-10,-22,20,5,ink);line(24,14,24,-35,ink,6);txt(['⚔','⬟','♥','✦','','','','✚','★'][type-8],20,-8,26,['#8dcfff',gold,'#ff8199','#dc99ff','#fff','#fff','#fff','#78ffcc',gold][type-8]);flowers(-25,39);return}
+ if([13,14,0].includes(type)){let f=type===0?blue:type===13?'#fff2d9':'#b16a33';poly([-43,38,-40,-6,0,-38,40,-6,43,38],f);poly([-46,-5,0,-39,46,-5,34,3,23,-4,12,4,0,-3,-12,4,-23,-4,-34,3],shade(-38,42,'white',f));poly([-20,38,0,-5,20,38],'#603742');for(let i of [-1,1])line(34*i,-5,39*i,39,gold,3);if(type===14){box(-24,23,48,14,'#7795ca');box(-24,21,15,7,stone)}else txt(type===13?'✚':'⚔',0,-7,25,type===13?'#ff4941':gold)}
+ else if(type===7){box(-39,-3,78,41,stone);oval(0,-6,44,11,'#abbfea',ink);oval(0,-17,27,26,shade(-43,52,'white','#5ae5ff','#4242cc'),ink);oval(0,-15,33,8,null,gold);txt('✦',0,-12,22);door(0,38,18,34,blue)}
+ else{const fire=type===12,red=type===1||type===3||type===5;
+ if(fire)box(19,-37,15,43,'#8792a1');box(-36,-9,72,46,fire?'#b28d77':stone);roof(0,-4,89,30,red);
+ for(let j of [-1,1]){box(j*31-3,-4,6,42,wood);door(j*21,23,10,18,'#ffcd4f')}
+ door(0,37,fire?36:21,35,fire?shade(3,34,'#681c1a','#ff711a','#ffed54'):wood);
+ if(type===2){tower(-31,39,.46);tower(31,39,.46);flag(0,-32)}
+ if(type===1){for(let j of [-1,1])line(-21,9,-21+j*12,41,wood,4);for(let i=5;i>0;i--)oval(-21,9,3*i,3*i,i%2?'#e73c39':stone);line(-21,9,-43,-1,ink,3)}
+ if(type===3){poly([-28,-5,0,-38,28,-5],stone);line(-29,-4,0,-38,wood,5);line(0,-38,29,-4,wood,5);door(0,-8,13,17,'#ffdf5c')}
+ if(type===5)for(let i=0;i<7;i++)box(-41+i*12,-9,12,18,i%2?stone:'#ed5750',ink,5);
+ if(type===4){for(let d of [-1,1])poly([d*32,-16,d*31,-42,d*13,-26],wood);oval(0,-14,14,12,'#ffda88',wood);oval(0,-11,5,4,ink);for(let d of [-1,1])oval(7*d,-18,2,2,ink)}
+ 
+ if(fire){txt('⚒',0,-13,30);poly([-44,23,-13,23,-20,31,-19,40,-38,40,-33,31],'#8891a7')}
+ if(type===3){flowers(27,36);box(15,-41,10,18,wood)}}
+ if(rank>1){flag(-22,-15);txt('★'+rank,25,34,14,gold)}
+ }
+ function pos(a,b){for(let j=0;j<rot;j++)[a,b]=[N-b,a];return [ox+a*dx,oy+b*dy]}
+ function tile(e){const r=cv.getBoundingClientRect();let a=(((e.clientX-r.left)*W/r.width-panX)/z-ox)/dx,b=(((e.clientY-r.top)*H/r.height-panY)/z-oy)/dy;
+ if(a>=0&&a<N&&b<0&&b>-195/dy&&Math.abs(a-N*.5)<140/dx)return [-2,-2];
+ for(let i=0;i<rot;i++)[a,b]=[b,N-a];return [Math.floor(a),Math.floor(b)]}
+ function garden(source,build){
+ g=base.getContext('2d');g.lineJoin='round';box(0,0,W,H,shade(0,210,'#55caff','#ddfaff','#90cc39'),null);
+ for(let i of [104,325,730,966]){oval(i,46,60,11,'#fff');oval(i-15,34,24,18,'#fff');oval(i+16,35,16,15,'#fff')}
+ for(let i=0;i<15;i++)poly([i*100-160,151,i*100,42+28*Math.sin(i),i*100+140,151],'#71b7d6',null);
+ for(let i=0;i<38;i++)tree(i*31,154+20*Math.sin(i),1.4);
+ box(ox-25,oy-35,895,720,shade(oy,650,'#a6e346','#82d238','#aae348'),null);
+ for(let i=0;i<1650;i++){const x=ox+(i*713.9)%845,y=oy+(i*217.8)%650;line(x,y,x+2,y-4,i%2?'#5eb23655':'#f1ff9988')}
+ for(let i=0;i<N;i++)for(let j=0;j<N;j++){
+ const [x,y]=pos(i+.5,j+.5);
+ if(DQCitadel.road(i,j)){box(x-dx/2,y-dy/2,dx,dy,'#edd1a2',null);for(let m=0;m<4;m++)box(x-dx/2+2+m%2*dx/2,y-dy/2+2+Math.floor(m/2)*dy/2,dx/2-4,dy/2-4,'#fff0d2',null,6)}
+ box(x-dx/2,y-dy/2,dx,dy,null,build||source?'#ffffdf':'#fbffcf45',3);
+ if(i===2&&j>2){for(let side of [-1,1]){flowers(x+side*dx*.43,y+dy*.3);if(j===3)flag(x+side*dx*.42,y)}}
+ if(i===2&&j===2)local(x,y,dy/145,()=>{oval(0,19,60,41,stone,ink);oval(0,19,53,35,'#49c6ed',blue);box(-9,-19,18,44,stone);oval(0,-16,30,12,'#81e6ff',ink);for(let i=-1;i<=1;i++){g.beginPath();g.moveTo(0,-12);g.quadraticCurveTo(15*i,-69,34*i,-17);paint(null,'white',4)}flowers(38,46);flowers(-35,46)});
+ }
+ wall(94,122,912,69+L*2);for(let u of [216,346,754,884]){door(u,174,17,35,'#ffda54');box(u-13,173,26,5,stone)}
+ for(const u of [294,806]){flag(u,145);poly([u-14,133,u+14,133,u+14,163,u,178,u-14,163],blue,wood);txt('✦',u,158,19,gold)}
+ for(let i=0;i<22;i++){tree(112+42*i,199,.39);flowers(130+41*i,201)}
+ for(let x of [68,991]){wall(x,185,40,697);for(let i=0;i<14;i++){tree(x+19,240+i*46,.55);flowers(x===68?116:984,255+i*43)}}
+ for(let x of [90,1010]){tower(x,211,1.02+L*.043);flag(x,60)}
+ palace();wall(86,880,928,62+L*3);for(let x of [85,1015])tower(x,949,.92+L*.04);
+ const gate=pos(2.5,N)[0];box(gate-49,862,98,94,stone);door(gate,957,68,83,blue);for(let i=0;i<24;i++){let x=92+40*i;if(Math.abs(x-gate)>62)flowers(x,952)}
+ for(const [key,l] of Object.entries(c.lots))if(key!==source){const [a,b]=key.split(',').map(Number);local(...pos(a+.5,b+.5),dy/111,()=>building(l.type,l.rank))}
+ }
+ function person(x,y,s,t,color,work){local(x,y,s,()=>{oval(0,0,10,3,'#39572e77');for(let i of [-1,1])line(i*3,-9,i*(4+3*Math.sin(t)),0,ink,4);box(-7,-19,14,13,color,ink,4);oval(0,-24,8,8,'#ffca8c',ink);box(-9,-32,18,8,color,ink,4);if(work)line(6,-15,16,-20+10*Math.sin(t),ink,5)})}
+ function draw(t,source,candidate,selected,build,angle,zoom,px,py,pose){
+ rot=angle;const sig=[angle,source,build].join('/');if(prev!==sig){garden(source,build);prev=sig}
+ g=cv.getContext('2d');z=zoom/100;panX=z>1?Math.max(W*(1-z),Math.min(0,W/2-pos(px,py)[0]*z)):W*(1-z)/2;panY=z>1?Math.max(H*(1-z),Math.min(0,H/2-pos(px,py)[1]*z)):H*(1-z)/2;
+ g.fillStyle='#9bd85b';g.fillRect(0,0,W,H);g.save();g.translate(panX,panY);g.scale(z,z);g.drawImage(base,0,0);
+ if(source||selected){const key=source?candidate:selected,[a,b]=key.split(',').map(Number),[x,y]=pos(a+.5,b+.5),l=c.lots[source],ok=DQCitadel.fits(c,key,l?.type||0,source);
+ box(x-dx/2+2,y-dy/2+2,dx-4,dy-4,source||build?(ok?'#11e759ac':'#f23343bc'):'#fff8',ok?'#086f3a':'#ab2233',6);if(l)local(x,y,dy/111,()=>building(l.type,l.rank))}
+ function scaffold(x,y,w,job){local(x,y,w/130,()=>{for(let i of [-1,1])line(47*i,38,47*i,-44,wood,5);for(let i of [-28,10])line(-56,i,56,i,wood,6);line(-47,-28,47,10,wood,3);person(37,36,.95,t/160,gold,true);const left=Math.max(0,Math.ceil((job.end-Date.now())/1000));txt(Math.floor(left/60)+':'+String(left%60).padStart(2,'0'),0,-35,19)})}
+ for(let job of k.jobs||[])if(job.kind==='build'&&!job.id)scaffold(546,143,189,job);
+ for(const [key,l] of Object.entries(c.lots)){
+ const [a,b]=key.split(',').map(Number),[x,y]=pos(a+.5,b+.5),job=k.jobs?.find(j=>j.kind==='lot'&&j.id===key||j.site===key||j.kind==='tech'&&l.type===7);
+ if(job)scaffold(x,y,dy,job);
+ const u=t/1000,s=dy/140;
+ if(l.type===1){local(x,y,s,()=>{for(const d of [-1,1]){line(42*d,12,42*d,47,wood,4);line(32*d,20,52*d,20,wood,4);oval(42*d,11,6,6,'#ad692e',ink)}line(46-(u*64%67),10,33-(u*64%67),10,ink,3);person(-35,47,1,u*6,'#76bced',true);oval(-23,34,6,8,blue,ink)})}
+ if(l.type===12&&job){for(let q=0;q<7;q++)oval(x+s*(18+q*4),y+s*(32-22*Math.abs(Math.sin(u*5+q))),2,2,gold)}
+ if(l.type===14&&k.returnedAt&&Date.now()-k.returnedAt<9000){const v=Math.min(1,(Date.now()-k.returnedAt)/7500);person(550+(x-550)*v,208+(y-208)*v,s,u*7,gold,true)}
+ if(l.type===14&&c.breakUntil>Date.now()){person(x-36*s,y+44*s,s,u,'#6352b5');txt('z Z',x,y,14)}
+ if(l.type===0){const t0=Math.max(0,...Object.values(c.trips).map(v=>v.start||0));if(Date.now()-t0<5500){const v=(Date.now()-t0)/5500;for(let j=0;j<Math.min(8,DQKingdom.housed(k));j++)person(x+(pos(2.5,N)[0]-x)*v+(j%4-2)*14,y+(830-y)*v+Math.floor(j/4)*20,s*.68,u*8,blue)}}
+ 
+ if(l.type===1||l.type===12||l.type===13&&job||l.type===14&&c.breakUntil>Date.now())person(x+34*s,y+44*s,s,u*6,l.type===13?'#ff7777':blue,true);
+ if(l.type===0)for(let i=0;i<Math.min(6,DQKingdom.housed(k));i++)person(x+s*(i*16-40),y+s*(54-25*Math.min(1,Math.max(0,(c.rest-Date.now())/15000))),s*.7,u*5,blue);
+ if(l.type===3){const f=.5-.5*Math.cos(u*.65);if(f>.04)person(...pos(a+.5+(2-a)*f,b+.5+(N-1-b)*f*f),s,u*6,'#fa7994')}
+ }
+ person(...pos(px,py),dy/115,pose===2?t/93:0,'#6352b5',pose===1);g.restore()
+ }
+ return {draw,tile}
+}
+globalThis.DQGarden={make};
+})();
 </script>
 <script>
 (() => {
@@ -1143,42 +1423,41 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
  const pets=Object.entries(s.companions?.book||{}).filter(([,p])=>p.bond===100),photo=c.album[k.leader||0];
  const palace=k.heroes.map((h,i)=>{if(!h.owned)return '';const t=DQKingdom.stats(h,i);const hp=Math.min(t.hp,(h.health??t.hp)+(h.resting?Math.floor((Date.now()-h.resting)/1000)*(t.regen+Math.max(1,...Object.values(c.lots).filter(l=>l.type===2).map(l=>l.rank))):0));return '<p>'+DQKingdom.names[i]+' Lv.'+t.level+' · 공격 '+t.atk+' / 방어 '+t.def+' / 체력 '+hp+'/'+t.hp+' · '+(h.resting?'회복 중':'대기')+'</p>'+btn('ctrest/'+i,'복귀 및 휴식')+btn('ctready/'+i,'출전 준비');}).join('');
  const hall='<h3>명예의 전당</h3><p>'+esc(c.notice||'')+' · 최고 공격 '+(c.hall?.attack||0)+' / 피해 '+(c.hall?.damage||0)+' / 처치 '+(c.hall?.kills||0)+' / 공성 승리 '+(c.hall?.sieges||0)+' / 병력 '+(c.hall?.army||0)+'</p>';
- const teams=c.teams.map((team,i)=>{const trip=c.trips[i];return '<details><summary>원정대 '+(i+1)+' · '+team.length+'/3</summary><p>'+team.map(p=>esc(s.companions.book[p.id].name)+' · '+C.roles[p.role]).join(' / ')+'</p>'+(trip?'<p>'+C.targets[trip.target]+' · 귀환 '+new Date(trip.end).toLocaleTimeString('ko-KR')+'</p>'+btn('ctclaim/'+i,'귀환 및 전리품 확인')+btn('ctretreat/'+i,'후퇴')+btn('ctsupport/'+i,'지원 · 20 XP')+'<p data-trip-status="'+i+'">전투력 '+(trip.force||0)+' · 출전 병사 '+(trip.soldiers||0)+' · 예상 잔여 체력 '+(trip.hp??'—')+'</p>':'<select aria-label="펫" data-pet>'+opts(pets.map(([id,p])=>[id,p.name]))+'</select><select aria-label="포지션" data-role>'+opts(C.roles.map((n,j)=>[j,n]))+'</select>'+btn('ctmember/'+i,'펫 배정')+btn('ctclear/'+i,'편성 해제')+'<select aria-label="지휘관과 배정 병력" data-lead>'+opts([[-1,'펫 단독'],...k.heroes.flatMap((h,j)=>h.owned?[[j,DQKingdom.names[j]+' · '+DQKingdom.sum(h.army)+'명']]:[])])+'</select><select aria-label="원정 목표" data-target>'+opts(C.targets.map((n,j)=>[j,n]))+'</select>'+btn('ctsend/'+i,'출정'))+'</details>';}).join('');
- return '<section class="stonehold">'+DQTour.controls(k)+'<h3>푸른 깃발 성채</h3><p>건물 '+Object.keys(c.lots).length+' / '+C.capacity(c,k)+' · 건물을 길게 눌러 이동하세요.</p><canvas class="fort-walk" width="600" height="430" tabindex="0" aria-label="성 안 걷기 및 부지 선택"></canvas><p data-inspect>땅을 눌러 이동하거나 건설 위치를 선택하세요.</p><label>카메라 <input type="range" min="75" max="210" value="100" data-zoom></label><p>영토 '+c.size+' × '+c.size+' · '+DQKingdom.names[k.leader||0]+' 체력 '+(hero.health??max)+'/'+max+' · 최고 '+(hero.best||0)+'점</p><select data-building aria-label="건물">'+opts(C.buildings.map((n,i)=>[i,n+' · '+C.cost[i]+' XP · 성 Lv.'+C.required[i]]))+'</select>'+btn('ctbuild','선택 부지에 건설')+btn('ctexpand','영토 확장 · '+10*c.size+' XP')+'<label>촬영 방향 <select data-camera><option>정면</option><option>좌측</option><option>후면</option><option>우측</option></select></label><label>촬영 배경 <select data-scene><option>성 전체</option><option>왕궁 앞</option><option>성문 앞</option></select></label><label>촬영 자세 <select data-pose><option>차렷</option><option>검 들기</option><option>행진</option></select></label>'+btn('ctphoto','영웅 사진 저장')+hall+(c.photos||[]).map((p,i)=>'<img width="90" alt="영웅 사진" src="'+esc(p.image)+'">'+btn('ctdelete/'+i,'사진 삭제')).join('')+palace+'<p>병영 수용 '+DQKingdom.housed(k)+' / '+DQKingdom.capacity(k)+'</p>'+'<div data-service></div>'+(photo?'<figure><img width="180" src="'+esc(photo.image)+'" alt="저장한 영웅 사진"><figcaption>촬영 당시 최고 '+photo.score+'점</figcaption></figure>':'')+'<p>'+esc(c.lastRaid||'성벽 경계 중')+'</p><h3>원정 지도</h3><canvas data-march width="600" height="276" style="width:100%;touch-action:none"></canvas><label>지도 확대 <input data-atlas-zoom type="range" min="45" max="170" value="70"></label><p data-scout>지역을 선택해 정찰하세요.</p><div class="raid-map">'+C.targets.map((n,j)=>'<button type="button" data-map-target="'+j+'">'+['♧','♠','♜','♛','♖','♞','♞'][j]+' '+n+'</button>').join('')+'</div><p>방울 골드 '+c.gold+' · 방울 '+c.bells+'</p>'+btn('ctbell','방울 구매 · 10 골드')+teams+'</section>';
+ const teams=c.teams.map((team,i)=>{const trip=c.trips[i];return '<details><summary>원정대 '+(i+1)+' · '+team.length+'/3</summary><p>'+team.map(p=>esc(s.companions.book[p.id].name)+' · '+C.roles[p.role]).join(' / ')+'</p>'+(trip?'<p>'+C.targets[trip.target]+' · 귀환 '+new Date(trip.end).toLocaleTimeString('ko-KR')+'</p>'+btn('ctclaim/'+i,'귀환 및 전리품 확인')+btn('ctretreat/'+i,'후퇴')+btn('ctsupport/'+i,'지원 · 20 XP')+'<p data-trip-status="'+i+'">전투력 '+(trip.force||0)+' · 출전 병사 '+(trip.soldiers||0)+' · 예상 잔여 체력 '+(trip.hp??'—')+'</p>':'<select aria-label="펫" data-pet>'+opts(pets.map(([id,p])=>[id,p.name]))+'</select><select aria-label="포지션" data-role>'+opts(C.roles.map((n,j)=>[j,n]))+'</select>'+btn('ctmember/'+i,'펫 배정')+btn('ctclear/'+i,'편성 해제')+'<select aria-label="출전 방식" data-lead><option value="-1">펫 단독</option><option value="'+(k.leader||0)+'">지정 지휘관 동행 · '+DQKingdom.names[k.leader||0]+'</option></select><select aria-label="원정 목표" data-target>'+opts(C.targets.map((n,j)=>[j,n]))+'</select>'+btn('ctsend/'+i,'출정'))+'</details>';}).join('');
+ return '<section class="stonehold">'+DQTour.controls(k)+'<h3>푸른 깃발 성채</h3><p>건물 '+Object.keys(c.lots).length+' / '+C.capacity(c,k)+' · 건물을 길게 눌러 이동하세요.</p><label><input type="checkbox" data-grid> 건설 모드</label><canvas class="fort-walk" width="600" height="430" tabindex="0" aria-label="성 안 걷기 및 부지 선택"></canvas><p data-inspect>땅을 눌러 이동하거나 건설 위치를 선택하세요.</p><div data-service></div><label>카메라 <input type="range" min="75" max="210" value="100" data-zoom></label><p>영토 '+c.size+' × '+c.size+' · '+DQKingdom.names[k.leader||0]+' 체력 '+(hero.health??max)+'/'+max+' · 최고 '+(hero.best||0)+'점</p><select data-building aria-label="건물">'+opts(C.buildings.map((n,i)=>[i,n+' · '+C.cost[i]+' XP · 성 Lv.'+C.required[i]]))+'</select>'+btn('ctbuild','선택 부지에 건설')+btn('ctexpand','영토 확장 · '+10*c.size+' XP')+'<label>촬영 방향 <select data-camera><option>정면</option><option>좌측</option><option>후면</option><option>우측</option></select></label><label>촬영 배경 <select data-scene><option>성 전체</option><option>왕궁 앞</option><option>성문 앞</option></select></label><label>촬영 자세 <select data-pose><option>차렷</option><option>검 들기</option><option>행진</option></select></label>'+btn('ctphoto','영웅 사진 저장')+hall+(c.photos||[]).map((p,i)=>'<img width="90" alt="영웅 사진" src="'+esc(p.image)+'">'+btn('ctdelete/'+i,'사진 삭제')).join('') + '<p>병영 수용 '+DQKingdom.housed(k)+' / '+DQKingdom.capacity(k)+'</p>'+(photo?'<figure><img width="180" src="'+esc(photo.image)+'" alt="저장한 영웅 사진"><figcaption>촬영 당시 최고 '+photo.score+'점</figcaption></figure>':'')+'<p>'+esc(c.lastRaid||'성벽 경계 중')+'</p><h3>원정 지도</h3><canvas data-march width="600" height="276" style="width:100%;touch-action:none"></canvas><label>지도 확대 <input data-atlas-zoom type="range" min="45" max="170" value="70"></label><p data-scout>지역을 선택해 정찰하세요.</p><div class="raid-map">'+C.targets.map((n,j)=>'<button type="button" data-map-target="'+j+'">'+['♧','♠','♜','♛','♖','♞','♞'][j]+' '+n+'</button>').join('')+'</div><p>골드 '+(s.gold||0)+' · 방울 '+c.bells+'</p>'+btn('ctbell','방울 구매 · 10 골드')+teams+'</section>';
  }
  function mount(root,k){const cv=root.querySelector('.fort-walk');if(!cv)return;DQTour.mount(root,k);const ctx=cv.getContext('2d'),c=C.read(k),N=c.size,zoom=root.querySelector('[data-zoom]'),note=root.querySelector('[data-inspect]'),service=root.querySelector('[data-service]');
- DQMarch.mount(root,c);let source='',candidate='',timer=0,held=false,down=null;let x=.25,y=.25,tx=x,ty=y,sel='',scale,ox,oy,last=0;
+ DQMarch.mount(root,c);let source='',candidate='',timer=0,down=null;let x=.25,y=.25,tx=x,ty=y,sel='',scale,ox,oy,last=0;
  const camera=root.querySelector('[data-camera]'),scene=root.querySelector('[data-scene]');const proj=(a,b,h=0)=>{for(let j=0;j<camera.selectedIndex;j++)[a,b]=[N-b,a];return [ox+(a-b)*scale,oy+(a+b)*scale*.49-h*scale];};scene.onchange=()=>{if(scene.selectedIndex){tx=scene.selectedIndex===1?2.9:2.1;ty=scene.selectedIndex===1?2.8:N-.6;zoom.value=150;}else zoom.value=100;};
- function poly(points,color){ctx.beginPath();points.forEach(([a,b],i)=>i?ctx.lineTo(a,b):ctx.moveTo(a,b));ctx.closePath();ctx.fillStyle=color;ctx.fill();ctx.strokeStyle='#698467';ctx.lineWidth=.65;ctx.stroke();}
- function box(a,b,w,d,h,base=0,wood=false){const p=(u,v,z)=>proj(a+u,b+v,z+base);
- poly([p(0,d,0),p(w,d,0),p(w,d,h),p(0,d,h)],wood?'#ad8159':'#c8d1d6');
- poly([p(w,d,0),p(w,0,0),p(w,0,h),p(w,d,h)],wood?'#916347':'#97a8b3');
- poly([p(0,0,h),p(w,0,h),p(w,d,h),p(0,d,h)],wood?'#ca9b69':'#e0e6e7');
- for(let z=.15;z<h;z+=.2){const [u,v]=p(0,d,z),[j,l]=p(w,d,z);ctx.beginPath();ctx.moveTo(u,v);ctx.lineTo(j,l);ctx.stroke();for(let i=(Math.round(z*5)%2)*.14+.1;i<w;i+=.29){const A=p(i,d,z),B=p(i,d,Math.min(h,z+.2));ctx.beginPath();ctx.moveTo(...A);ctx.lineTo(...B);ctx.stroke();}}}
- function roof(a,b,w,d,h,rise){const ridge=[proj(a+w*.5,b,h+rise),proj(a+w*.5,b+d,h+rise)];poly([proj(a,b,h),ridge[0],ridge[1],proj(a,b+d,h)],'#5499df');poly([ridge[0],proj(a+w,b,h),proj(a+w,b+d,h),ridge[1]],'#3476bb');poly([proj(a,b+d,h),ridge[1],proj(a+w,b+d,h)],'#675445');}
- function tower(a,b,h){const ring=(z,r)=>Array.from({length:10},(_,i)=>proj(a+.24+r*Math.cos(i*.6283),b+.24+r*Math.sin(i*.6283),z));const low=ring(0,.28),high=ring(h,.28),top=proj(a+.24,b+.24,h+.55);for(const i of [6,7,8,9,5,0,4,1,3,2]){const j=(i+1)%10;poly([low[i],low[j],high[j],high[i]],['#a9b6be','#c1cbd0','#dce2e2'][i%3]);poly([high[i],high[j],top],i%3?'#4283c7':'#3269aa');}const flag=proj(a+.24,b+.24,h+.91);ctx.fillStyle='#315eb4';ctx.fillRect(flag[0],flag[1],1,scale*.36);poly([flag,[flag[0]+scale*.24,flag[1]+1],[flag[0],flag[1]+scale*.13]],'#327bd8');const [x,y]=proj(a+.38,b+.43,h*.73);ctx.fillStyle='#231f1e';ctx.fillRect(x,y,2,7);}
- function person(a,b,walk){const v=walk?.06*Math.sin(performance.now()/85):0;box(a,b+v,.09,.1,.22,0,true);box(a+.12,b-v,.09,.1,.22,0,true);box(a,b,.23,.16,.28,.22);box(a+.035,b+.02,.16,.13,.15,.5,true);box(a+.025,b+.01,.18,.16,.08,.64);}
- function draw(t){if(!cv.isConnected)return;const dt=Math.min(50,t-last)/1000;last=t;const dist=Math.hypot(tx-x,ty-y),step=Math.min(dist,dt*3);if(dist){x+=(tx-x)*step/dist;y+=(ty-y)*step/dist;}
- const z=Number(zoom.value)/100;scale=230/N*z;ox=300-(x-y)*scale*Math.max(0,1-1/z);oy=115-(x+y)*scale*.49*Math.max(0,1-1/z);
- ctx.fillStyle='#d4ecf5';ctx.fillRect(0,0,600,430);
- for(let i=0;i<N;i++)for(let j=0;j<N;j++)poly([proj(i,j),proj(i+1,j),proj(i+1,j+1),proj(i,j+1)],source&&C.tiles(candidate,c.lots[source].type).includes(i+','+j)?(C.fits(c,candidate,c.lots[source].type,source)?'#35bc67':'#ed6664'):C.road(i,j)?'#d5bf94':sel===i+','+j?'#aed975':(i+j)%2?'#8fc663':'#86bf61');
- const objs=[],at=(a,b,fn)=>objs.push([a+b,fn]);
- for(let i=0;i<N;i++){for(const [a,b,w,d] of [[i,-.17,1,.18],[-.17,i,.18,1],[i,N,1,.16],[N,i,.16,1]]){if(i===2&&b===N)continue;const h=(a===N||b===N?.24:.64)+k.build[0]*.10;at(a,b,()=>{box(a,b,w,d,h);for(let q=0;q<3;q++)box(a+(w===1?q/3:0),b+(d===1?q/3:0),Math.min(w,.16),Math.min(d,.16),.12,h);});}}
- for(const [a,b] of [[-.25,-.25],[N-.2,-.25],[-.25,N-.2],[N-.2,N-.2]])at(a,b,()=>tower(a,b,1.1));
- at(2,N,()=>{box(2,N,.95,1.05,.08,0,true);tower(1.78,N,.88);tower(2.78,N,.88);box(1.95,N,1.02,.18,.2,.8);for(let j=0;j<6;j++)box(2.08+j*.12,N,.035,.08,.24,.57);});if(k.build[0]>=3)for(let j=0;j<N;j+=2)at(j,0,()=>tower(j,0,1.35));if(k.build[0]>=4)for(let j=1;j<N-1;j++)at(j,1,()=>box(j,1,1,.14,.48));
- at(2,2,()=>{const h=1+k.build[0]*.22;box(2,2,.98,.98,h);box(2.12,2.12,.78,.70,.50,h);roof(2.08,2.08,.86,.80,h+.5,.62);for(const [u,v] of [[0,0],[.65,0],[0,.65],[.65,.65]])tower(2+u,2+v,h+.25);});
- for(const [key,l] of Object.entries(c.lots)){const [a,b]=(key===source?candidate:key).split(',').map(Number);at(a,b,()=>{const pivot=proj(a+.5,b+.5);ctx.save();try{ctx.translate(...pivot);ctx.scale(.76,.76);ctx.translate(-pivot[0],-pivot[1]);if(l.type>=8){box(a+.21,b+.2,.58,.57,.17);box(a+.35,b+.33,.30,.31,.38,.17);const p=proj(a+.5,b+.48,.88);ctx.font="bold 20px serif";ctx.fillStyle=["#315aa8","#49698d","#bd5168","#6f54a0"][l.type-8];ctx.textAlign="center";ctx.fillText(["⚔","⬟","♥","✦"][l.type-8],...p);return;}if(l.type===7){box(a+.18,b+.15,.65,1.67,.58);roof(a+.11,b+.1,.79,1.8,.58,.42);tower(a+.15,b+.19,.97);return;}const h=[.62,.23,1,.5+l.rank*.15,.44,.6,.15][l.type];if(l.type===6){for(let i=0;i<4;i++){box(a+.12+i*.18,b+.16,.12,.58,.11,0,true);tower(a+.06+i*.17,b+.10,.16);}return;}if(l.type===2){tower(a+.02,b+.04,h+.2);tower(a+.63,b+.1,h+.2);}box(a+.1,b+.1,.78,.72,h,0,l.type!==2);box(a+.06,b+.06,.86,.8,.12,h,true);roof(a+.05,b+.04,.88,.83,h+.12,.38+l.rank*.05);for(let j=0;j<3;j++){box(a+.21+j*.2,b+.823,.073,.025,.14,h*.47,true);}if(l.type===5)for(let j=0;j<4;j++)box(a+j*.21,b+.79,.21,.24,.06,.43,j%2===0);if(l.type===3)person(a+.65+Math.sin(t/2200)*.30,b+.88,true);if(l.type===0)person(a+.7,b+.76,false);}finally{ctx.restore();}});}
- for(let i=0;i<Math.min(3,DQKingdom.housed(k));i++)at(x+.4+i*.14,y+.3,()=>person(x+.4+i*.14,y+.3,false));if(Object.values(root._petBook||{}).some(p=>p.bond===100))at(x+.3,y-.2,()=>{box(x+.3,y-.2,.22,.38,.20,0,true);box(x+.30,y-.26,.16,.15,.18,.16,true);});at(x+.15,y+.15,()=>{const pose=root.querySelector('[data-pose]').selectedIndex;person(x,y,dist>.02||pose===2);if(pose===1)box(x+.24,y,.04,.045,.56,.32);});objs.sort((a,b)=>a[0]-b[0]).forEach(o=>o[1]());requestAnimationFrame(draw);}
- function pick(a,b){if(a<0||b<0||a>=N||b>=N)return;sel=a+','+b;cv.dataset.tile=sel;sel=C.owner(c,sel)||sel;const l=c.lots[sel];tx=a+.04;ty=b+.05;const btn=(cmd,n)=>DQView.btn('frontAction',n,'btn soft',cmd+'/'+sel);
+ const art=DQGarden.make(cv,k,c),grid=root.querySelector('[data-grid]');
+ cv.onwheel=e=>{e.preventDefault();zoom.value=Number(zoom.value)-Math.sign(e.deltaY)*10;};
+ function draw(t){if(!cv.isConnected)return;if(t-last>=40){const step=Math.min(1,(t-last)/170);last=t;x+=(tx-x)*step;y+=(ty-y)*step;art.draw(t,source,candidate,sel,grid.checked,camera.selectedIndex,zoom.value,x,y,root.querySelector('[data-pose]').selectedIndex)}requestAnimationFrame(draw)}
+ function pick(a,b){if(a<0||b<0||a>=N||b>=N)return;sel=a+','+b;cv.dataset.tile=sel;sel=C.owner(c,sel)||sel;const l=c.lots[sel];tx=a+.15;ty=b+.85;const btn=(cmd,n)=>DQView.btn('frontAction',n,'btn soft',cmd+'/'+sel);
  note.textContent=(a+1)+', '+(b+1)+' · '+(l?C.buildings[l.type]+' Lv.'+l.rank:sel==='2,2'?'중앙 왕궁':sel==='0,0'?'성문':'빈 부지');
- service.innerHTML=!l?'':l.type===3?btn('cttax','오늘 시민 전체 세금 · '+(c.taxDay===DQEngine.dateKey(Date.now())?'수금 완료':'1 XP 수금'))+btn('ctupgrade','주택 증축 · '+12*(l.rank+1)+' XP'):l.type===2?btn('ctheal','영웅 체력 회복'):DQView.btn('frontHub',l.type?'훈련하기':'병력 살펴보기','btn soft','kbarracks/0')+(l.type===0?' · 귀환 병사 '+(c.returned||0)+'명 '+(Date.now()<c.rest?'휴식 중':'대기 중'):'');if(l&&l.type>=8)note.textContent=C.buildings[l.type]+' Lv.'+l.rank+' · '+['공격력 +'+3*l.rank,'방어력 +'+3*l.rank,'최대 체력 +'+12*l.rank,'마법 공격력 +'+4*l.rank][l.type-8];if(l&&l.type>=7){service.innerHTML=l.rank>=5?'최대 등급':btn('ctupgrade','증축 · '+12*(l.rank+1)+' XP');if(l.type===7)service.innerHTML+='<h3>연구소 Lv.'+l.rank+'</h3>'+C.tech.map((n,i)=>{const v=c.tech?.[i]||0;return DQView.btn('frontAction',n+' Lv.'+v+' → '+(v+1)+' · '+10*(i+1)*(v+1)+' XP · 연구소 Lv.'+C.unlock[i],'btn soft','ctresearch/'+sel+'/'+i,l.rank<C.unlock[i]||v>=2*l.rank);}).join('');}if(l&&[0,2,4].includes(l.type))service.innerHTML+=btn('ctfacility','시설 증축 · '+20*(l.rank+1)+' XP');}
+ service.innerHTML=!l?'':l.type===3?btn('cttax','오늘 시민 전체 세금 · '+(c.taxDay===DQEngine.dateKey(Date.now())?'수금 완료':'1 XP 수금'))+btn('ctupgrade','주택 증축 · '+12*(l.rank+1)+' XP'):l.type===2?btn('ctheal','영웅 체력 회복'):DQView.btn('frontHub',l.type?'훈련하기':'병력 살펴보기','btn soft','kbarracks/0')+(l.type===0?' · 귀환 병사 '+(c.returned||0)+'명 '+(Date.now()<c.rest?'휴식 중':'대기 중'):'');if(l&&l.type>=8&&l.type<=11)note.textContent=C.buildings[l.type]+' Lv.'+l.rank+' · '+['공격력 +'+3*l.rank,'방어력 +'+3*l.rank,'최대 체력 +'+12*l.rank,'마법 공격력 +'+4*l.rank][l.type-8];if(l&&l.type>=7){service.innerHTML=l.rank>=5?'최대 등급':btn('ctupgrade','증축 · '+12*(l.rank+1)+' XP');if(l.type===7)service.innerHTML+='<h3>연구소 Lv.'+l.rank+'</h3>'+C.tech.map((n,i)=>{const v=c.tech?.[i]||0;return DQView.btn('frontAction',n+' '+DQCourt.effects[i]+' · 30분 · Lv.'+v+' → '+(v+1)+' · '+DQRealm.rules.research*(i+1)*(v+1)+' XP · 연구소 Lv.'+C.unlock[i],'btn soft','ctresearch/'+sel+'/'+i,k.jobs?.some(j=>j.kind==='tech'&&j.id===i)||l.rank<C.unlock[i]||v>=2*l.rank);}).join('');}if(!l){if(sel==='2,2')root.querySelector('.castle-command').scrollIntoView({block:'center'});return;}
+ const go=(page,name)=>DQView.btn('frontHub',name,'btn soft',page+'/0');
+ if(l.type===1)service.innerHTML+="<p>훈련 효과 · 영웅 공격·방어 +"+l.rank*3+" / 병사 공격·방어 +"+l.rank*3+"%</p>";if(l.type===12)service.innerHTML+=DQKingdom.gear.map((item,j)=>DQView.btn('frontAction',DQKingdom.rarity[Math.min(4,l.rank)]+' '+item+' 제작 · '+DQRealm.rules.armorPrice[j]*(1+Math.min(4,l.rank))+' 다이아 · '+DQRealm.rules.forgeTime/1000+'초','btn soft','ctforge/'+sel+'/'+j)).join('')+'<p>완성된 장비는 영웅 메뉴에서 장착하세요.</p>';
+ if(l.type===1||l.type===13){
+ const heal=l.type===13,cmd=heal?'ctheal':'cttrain',arr=heal?k.injured:k.reserve,sec=Math.ceil((heal?DQRealm.rules.healTime/l.rank:DQRealm.rules.trainingTime)*(1-.05*(c.tech?.[heal?15:14]||0))/1000);
+ service.innerHTML+='<p>'+(heal?'치료':'훈련 · 1명당 '+DQRealm.rules.drillXP+' XP')+' · '+sec+'초 · 정원 '+(heal?5:1)*l.rank+'명</p>'+k.heroes.map((h,j)=>{const hp=DQKingdom.stats(h,j).hp;return h.owned&&(!heal||h.health<hp)?DQView.btn('frontAction',DQKingdom.names[j]+' '+(h.health??hp)+'/'+hp,'btn soft',cmd+'H/'+sel+'/'+j,DQCourt.busy(k,j)):''}).join('')+arr.map((q,j)=>q?DQView.btn('frontAction',DQKingdom.types[Math.floor(j/5)]+' T'+(j%5+1)+' · '+q+'명 중 최대 '+Math.min(q,(heal?5:1)*l.rank)+'명','btn soft',cmd+'S/'+sel+'/'+j):'').join('');
+ }
+ if(l.type===0)service.innerHTML+='<p>수용 '+DQKingdom.housed(k)+' / '+DQKingdom.capacity(k)+'</p>';
+ if(l.type===3)service.innerHTML+='<p>거주 '+l.rank*3+'명 · 왕국 전체 하루 1 XP</p>';
+ if(l.type>=15)service.innerHTML+='<p>'+C.buildings[l.type]+' Lv.'+l.rank+' · 단계당 '+DQCourt.boosts[l.type-11]+'</p>';
+ if(l.type===14)service.innerHTML+='<p>정원 '+l.rank*2+' · '+(c.breakUntil>Date.now()?'휴식 중 · 일꾼 / '+c.guests?.join(', '):'대기')+'</p>';
+ service.innerHTML+=DQRealm.progress({jobs:(k.jobs||[]).filter(j=>j.site===sel||j.kind==='lot'&&j.id===sel||l.type===7&&j.kind==='tech')});
+ if(l.type===14)service.innerHTML+=btn('ctpause','일꾼과 영웅 휴식 · 체력 +'+10*l.rank);
+ if(l.type===4)service.innerHTML=btn('ctcare','원정 펫 회복 마치기');
+ if(l.type===5)service.innerHTML=go('kshop','상점 열기');
+ if(l.type===6)service.innerHTML=go('kheroes','정원에서 영웅 살펴보기');
+ if([0,1,2,4,5,6].includes(l.type)&&l.rank<5)service.innerHTML+=btn('ctfacility','시설 증축 · '+20*(l.rank+1)+' XP');}
  root.querySelectorAll('[data-map-target]').forEach(b=>b.onclick=()=>{const n=Number(b.dataset.mapTarget),r=(c.crowns||[{army:20,gold:160,xp:280},{army:55,gold:320,xp:650}])[n-2];root.querySelector('[data-scout]').textContent=r?C.targets[n]+' · 성 Lv.'+(r.level||1)+' · 병사 '+r.army+' · 방어 '+r.army*2+' · 보유 '+r.gold+' 골드 / '+r.xp+' XP · 승리 시 20% 약탈':n!==4?C.targets[n]+' · Lv.'+(n+1)+' · HP '+[600,730,0,0,0,940,1100][n]+' · 공격 '+[30,36,0,0,0,45,54][n]+' · 보상 '+['12 골드','300 XP','','','','480 XP','750 XP'][n]:'왕국 방어 · 보상 35 XP';root.querySelectorAll('[data-target]').forEach(menu=>menu.value=b.dataset.mapTarget);const group=root.querySelector('[data-target]')?.closest('details');if(group)group.open=true;});
- function tileAt(e){const r=cv.getBoundingClientRect(),u=((e.clientX-r.left)*600/r.width-ox)/scale,v=((e.clientY-r.top)*430/r.height-oy)/(.49*scale);let ax=(v+u)/2,by=(v-u)/2;for(let j=0;j<camera.selectedIndex;j++)[ax,by]=[by,N-ax];return [Math.floor(ax),Math.floor(by)];}
- function cancel(){clearTimeout(timer);source='';candidate='';held=false;service.innerHTML='';note.textContent='성 안의 부지를 선택하세요.';}
+ const tileAt=art.tile;
+ function cancel(){clearTimeout(timer);source='';candidate='';sel='';delete cv.dataset.tile;service.innerHTML='';note.textContent='성 안의 부지를 선택하세요.';}
  function preview(p){candidate=p.join(',');const ok=C.fits(c,candidate,c.lots[source].type,source);note.textContent=ok?'초록색 · 배치 가능':'빨간색 · 배치 불가';service.innerHTML=DQView.btn('frontAction','V · 배치 확정','btn soft','ctmove/'+source+'/'+candidate,!ok)+'<button class="btn soft" data-cancel-move>X · 이동 취소</button>';service.querySelector('[data-cancel-move]').onclick=cancel;}
- cv.onpointerdown=e=>{cv.focus();cv.setPointerCapture(e.pointerId);const p=tileAt(e);down=[e.clientX,e.clientY];held=false;if(p.some(v=>v<0||v>=N)){cancel();down=null;return;}if(source){preview(p);return;}const key=C.owner(c,p.join(','));if(key)timer=setTimeout(()=>{source=key;held=true;preview(key.split(',').map(Number));},450);};
+ cv.onpointerdown=e=>{cv.focus();cv.setPointerCapture(e.pointerId);const p=tileAt(e);down=[e.clientX,e.clientY];if(p.some(v=>v<0||v>=N)){const visit=!source&&p[0]===-2;cancel();down=null;if(visit)root.querySelector('.castle-command').scrollIntoView({block:'center'});return;}if(source){preview(p);return;}const key=C.owner(c,p.join(','));if(key)timer=setTimeout(()=>{source=key;preview(key.split(',').map(Number));},450);};
  cv.onpointermove=e=>{if(!down)return;if(Math.hypot(e.clientX-down[0],e.clientY-down[1])>6)clearTimeout(timer);if(source){const p=tileAt(e);if(p.every(v=>v>=0&&v<N))preview(p);}};
- cv.onpointerup=e=>{clearTimeout(timer);if(!down)return;down=null;const p=tileAt(e);if(p.some(v=>v<0||v>=N)){cancel();return;}if(source){if(!held)preview(p);}else pick(...p);};cv.onpointercancel=()=>{down=null;cancel();};
+ cv.onpointerup=e=>{clearTimeout(timer);if(!down)return;down=null;const p=tileAt(e);if(p.some(v=>v<0||v>=N)){cancel();return;}if(source){preview(p);}else pick(...p);};cv.onpointercancel=()=>{down=null;cancel();};
  const outside=e=>{if(!cv.isConnected){document.removeEventListener('pointerdown',outside,true);return;}if(source&&e.target!==cv&&!service.contains(e.target))cancel();};document.addEventListener('pointerdown',outside,true);
 
  cv.onkeydown=e=>{const delta={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];if(delta){e.preventDefault();pick(Math.floor(tx)+delta[0],Math.floor(ty)+delta[1]);}};
@@ -1195,22 +1474,24 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
  // 훈련장, 공격, 방어, 체력, 속도, 기술
  const units=[[0,4,3,12,3,'연속 베기'],[0,5,2,10,3,'관통'],[2,5,1,8,4,'속사'],[1,3,8,20,1,'방벽'],[4,8,4,15,4,'돌진'],[3,9,1,8,2,'폭발'],[1,4,7,22,2,'엄호'],[2,8,2,10,2,'관통'],[3,7,3,10,2,'냉기'],[3,10,1,8,3,'연쇄'],[4,9,7,18,2,'돌진'],[5,10,8,24,3,'엄호'],[5,12,3,14,5,'속사']];
  const price=j=>{const u=units[Math.floor(j/5)];return Math.ceil((u[1]+u[2]+u[3]/5+u[4])/5)*(1+j%5);};
- function prepare(k){k.study??=0;k.schools??=[Math.max(1,k.build[1]||0),0,0,0,0,0,1];for(const a of [k.reserve,k.injured,...k.heroes.map(h=>h.army)])while(a.length<types.length*5)a.push(0);return k;}
- function force(army){let attack=0,guard=0,speed=0,count=0;const traits={};army.forEach((n,j)=>{if(!n)return;const [,a,d,h,v,skill]=units[Math.floor(j/5)],tier=1+j%5;attack+=n*a*tier;guard+=n*(d+h/8)*tier;speed+=n*v;count+=n;traits[skill]=(traits[skill]||0)+n*tier;});return {attack,guard,speed:count?speed/count:0,count,traits};}
+ function prepare(k){if(k.heroes.length<names.length){k.heroes.push(...fresh(0).heroes.slice(k.heroes.length));if(k.citadel)DQCitadel.bonus(k,k.citadel);}k.fragments??=0;for(const [i,h] of k.heroes.entries()){DQCourt.init(h,i);h.skill??=0;while(h.gear.length<8)h.gear.push({r:0,n:0});}k.study??=0;k.schools??=[Math.max(1,k.build[1]||0),0,0,0,0,0,1];for(const a of [k.reserve,k.injured,...k.heroes.map(h=>h.army)])while(a.length<types.length*5)a.push(0);return k;}
+ function force(army,k){let attack=0,guard=0,speed=0,count=0;const traits={};army.forEach((n,j)=>{if(!n)return;const [,a,d,h,v,skill]=units[Math.floor(j/5)],tier=1+j%5;const boost=k?DQCourt.crew(k,j):{atk:1,def:1,hp:1};attack+=n*a*tier*boost.atk;guard+=n*(d*boost.def+h*boost.hp/8)*tier;speed+=n*v;count+=n;traits[skill]=(traits[skill]||0)+n*tier;});return {attack,guard,speed:count?speed/count*(1+.02*(k?.drill?.[4]||0)):0,count,traits};}
  function capacity(k){const lots=Object.values(k.citadel?.lots||{});return 100*k.build[0]+100*(k.build[1]||0)+lots.filter(l=>l.type===0).reduce((a,l)=>a+100*l.rank,0);}
- function housed(k){return sum(k.reserve)+sum(k.injured)+k.heroes.reduce((a,h)=>a+sum(h.army),0);}
- function totalPower(k){return k.heroes.reduce((n,h,i)=>n+(h.owned?strength(k,h,i):0),force(k.reserve).attack);}
+ function housed(k){return (k.jobs||[]).reduce((a,j)=>a+(["trainS","healS"].includes(j.kind)?j.qty:0),0)+sum(k.reserve)+sum(k.injured)+k.heroes.reduce((a,h)=>a+sum(h.army),0);}
+ function totalPower(k){return k.heroes.reduce((n,h,i)=>n+(h.owned?strength(k,h,i):0),force(k.reserve,k).attack);}
  function spendXP(k,n){requireIt(k.study>=n,'훈련 XP가 부족해요.');k.study-=n;}
  const names=['서광의 레온','별시위 아린','성채의 바론','월화의 세린','질풍의 로안'];
  const skills=['강철 참격','다섯 갈래 화살','성채 수호','별무리 폭발','질풍 돌진'];
+ names.push(...'라온 유리 루카 미르 소라 카이 연우 기온 루나 테오 리안 노을 다온 이슬 하람'.split(' '));skills.push('쌍검','유성 화살','철벽','치유의 바람','관통 사격','회전 베기','속사','성벽','달빛 회복','연속 쇠뇌','파도 베기','저격','수호','생명의 빛','폭발 쇠뇌');
+ skills.splice(0,20,'은빛 방벽','다섯 갈래 화살','성채 수호','별무리 폭발','관통 쇠뇌','쌍검 난무','그림자 급습','지축 강타','치유의 바람','창날 돌풍','서약의 방패','유성 화살','철벽 진형','달빛 파동','연속 쇠뇌','파도 베기','밤의 비수','천둥 망치','생명의 빛','은하 돌진');
  const beasts=['이끼 고블린','붉은 오크','서리 트롤','달그물 거미','흑요석 골렘','황혼 드래곤'];
  const regions=['단풍 초소','잿빛 협곡','얼음 여울','그늘 숲','유리 폐광','불꽃 봉우리'];
- const gear=['검','활','투구','갑옷','방패','반지'],rarity=['일반','희귀','영웅','전설','신화'];
+ const gear=['검','활','투구','갑옷','방패','반지','장갑','신발','망치','석궁','창','지팡이'],rarity=['일반','희귀','영웅','전설','신화'];
  const sum=a=>a.reduce((s,n)=>s+n,0),slots=()=>Array(types.length*5).fill(0);
- function fresh(now){return {study:60,resources:[600,600,600],build:[1,0,0,0,0,0,0],last:now,reserve:slots(),injured:slots(),heroes:names.map((_,i)=>({owned:!i,xp:0,army:slots(),gear:Array.from({length:6},()=>({r:0,n:0})),trip:null})),crystals:0,record:0};}
- function stats(h,i){const level=Math.min(100,1+Math.floor(Math.sqrt(h.xp/15))),eq=h.gear.map(g=>1+g.r*12+g.n);
- const [attack,defence,life,crit,speed,magic,regen]=h.boons||Array(7).fill(0);return {crit:crit*2,speed,magic:magic*4,regen,level,hp:life*12+100+level*12+eq[2]*8,atk:attack*3+12+[7,4,0,9,5][i]+level*3+eq[0]+eq[1]+eq[5],def:defence*3+5+level+eq[3]+eq[4]+(i===2?8:0),cap:300+level*25+eq[5]*5};}
- function strength(k,h,i){const s=stats(h,i);return Math.floor(s.atk+s.hp/8+s.def+h.army.reduce((v,n,j)=>v+n*(1+j%5)*(1+units[Math.floor(j/5)][1]*.09)*(1+k.build[5]*.12+(k.build[8]||0)*.08),0));}
+ function fresh(now){return {study:60,build:[1,0,0,0,0,0,0],last:now,reserve:slots(),injured:slots(),heroes:names.map((_,i)=>({owned:!i,xp:0,army:slots(),gear:Array.from({length:8},()=>({r:0,n:0})),trip:null})),crystals:0,record:0};}
+ function stats(h,i){const role=i%10,d=h.drills||0,w=h.weapon??0;i%=5;const level=Math.min(100,1+Math.floor(Math.sqrt(h.xp/15))),eq=h.gear.map(g=>g.empty?0:1+g.r*12+g.n);
+ const [attack,defence,life,crit,speed,magic,regen]=h.boons||Array(7).fill(0);return {crit:crit*2+(role===6?25:0),speed:speed+([5,6].includes(role)?3:0),magic:magic*4+(w===11?5:0),regen,level,hp:d*8+(role===2?50:0)+life*12+100+level*12+eq[2]*8,atk:d*2+(role===7?8:role===9?4:0)+(h.skill||0)*4+(eq[6]||1)-1+attack*3+12+[7,4,0,9,5][i]+level*3+(eq[w]||0)+eq[5]+1,def:d*2+(eq[7]||1)-1+defence*3+5+level+eq[3]+eq[4]+(role===2?12:role===0?4:0),cap:300+level*25+eq[5]*5};}
+ function strength(k,h,i){const s=stats(h,i);return Math.floor(s.atk+s.hp/8+s.def+h.army.reduce((v,n,j)=>v+n*(1+.02*(k.drills?.[j]||0))*(1+j%5)*(1+units[Math.floor(j/5)][1]*.09)*(1+(k.drill||[]).slice(0,10).reduce((s,x)=>s+.02*x,0)+k.build[5]*.12+(k.build[8]||0)*.08),0));}
  function huntBattle(k,h,i,region){
  const hero=stats(h,i),foe=monster(region),army=strength(k,h,i)-hero.atk;
  let hp=hero.hp+army*1.8,enemy=foe.hp+foe.atk*2,round=0;
@@ -1222,21 +1503,20 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
  }
  function monster(i){const level=1+i*5,hp=600+i*85,atk=30+i*4,def=5+i;return {level,hp,atk,def,power:hp+atk*3+def*2};}
  const requireIt=(v,msg)=>{if(!v)throw Error(msg||'선택을 다시 확인해 주세요.');};
- function cost(k,c){requireIt(c.every((v,i)=>k.resources[i]>=v),'왕국 자원이 부족해요.');c.forEach((v,i)=>k.resources[i]-=v);}
  function act(f,id,now,wallet){
  const k=f.kingdom??=fresh(now),[cmd,...args]=id.split('/'),[a,b,c,d]=args.map(Number);
  while(k.build.length<buildings.length)k.build.push(0);prepare(k);k.armory??=[];
- const mins=Math.min(1440,Math.floor((now-k.last)/60000));
- if(mins>0){[2,4,3].forEach((n,i)=>k.resources[i]+=mins*(2+k.build[n]*8));k.last=now-(now-k.last)%60000;}
- const h=k.heroes[a],idle=x=>x?.owned&&!x.resting&&!Object.values(k.citadel?.trips||{}).some(t=>k.heroes[t.lead]===x)&&!x.trip&&!f.run?.legion?.royal&&k.heroes[f.run?.legion?.leader]!==x;
- if(cmd==='kbuild'){requireIt(Number.isInteger(a)&&buildings[a]&&k.build[a]<5);const n=k.build[a]+1;requireIt(!a||k.build[0]>=n,'성을 먼저 증축하세요.');if(a!==0)cost(k,[10*n,25*n,20*n]);if(a===0){const c=k.citadel??=DQCitadel.read(k);c.baseSlots??=Math.max(8,Object.keys(c.lots).length-k.build[0]+1);spendXP(k,30*n);}k.build[a]++;}
+ const h=k.heroes[a],idle=x=>x?.owned&&!DQCourt.busy(k,k.heroes.indexOf(x))&&!x.resting&&!Object.values(k.citadel?.trips||{}).some(t=>k.heroes[t.lead]===x||t.members?.includes(k.heroes.indexOf(x)))&&!x.trip&&!f.run?.legion?.royal&&k.heroes[f.run?.legion?.leader]!==x;
+ if(cmd==='kbuild'){requireIt(Number.isInteger(a)&&buildings[a]&&k.build[a]<5);const n=k.build[a]+1;requireIt(!a||k.build[0]>=n,'성을 먼저 증축하세요.');requireIt(![2,3,4].includes(a));if(a!==0)spendXP(k,DQRealm.rules.facility*n);if(a===0){const c=k.citadel??=DQCitadel.read(k);c.baseSlots??=Math.max(8,Object.keys(c.lots).length-k.build[0]+1);spendXP(k,DQRealm.rules.castle*n);}DQRealm.schedule(k,"build",a,buildings[a]+" 증축",now);}
  else if(cmd==='kbuy'){
- const prices=[2,2,2,2,4,5];requireIt(Number.isInteger(a)&&a>=0&&a<6);requireIt(a!==0,'XP는 사냥과 세금으로 획득해요.');spendXP(k,prices[a]*10);
- if(a===0)k.study+=60;else if(a<4)k.resources[a-1]+=100;else k.armory.push({slot:a===4?0:3,r:1,n:0});}
+ requireIt(a===4||a===5);wallet.spend(a===4?4:6,'왕국 장비');k.armory.push({slot:a===4?0:3,r:1,n:0});}
  else if(cmd==='kbuyhero'){requireIt(h&&!h.owned);spendXP(k,50*a);h.owned=true;}
+ else if(cmd==='kpiece'){requireIt(h);wallet.spend(DQRealm.rules.shard,names[a]+' 조각');h.shards++;}
+ else if(cmd==='kwield'){requireIt(idle(h)&&[0,1,8,9,10,11].includes(b)&&!h.gear[b].empty);h.weapon=b;}
+ else if(cmd==='kskill'){const price=DQRealm.rules.skill*(1+h.skill);requireIt(idle(h)&&k.fragments+h.shards>=price,'왕국 전투에서 조각을 모으세요.');const used=Math.min(price,h.shards);h.shards-=used;k.fragments-=price-used;h.skill++;}
  else if(cmd==='kstudy'){requireIt(idle(h)&&k.study>0&&stats(h,a).level<100,'사용할 영웅 XP와 대기 중인 영웅이 필요해요.');const n=Math.min(60*k.schools[6],k.study,15*99**2-h.xp);h.xp+=n;k.study-=n;}
- else if(cmd==='kswap'){const item=k.armory[b];requireIt(idle(h)&&item,'교체할 장비가 없어요.');const old=h.gear[item.slot];h.gear[item.slot]={r:item.r,n:item.n};k.armory[b]={...old,slot:item.slot};}
- else if(cmd==='kschool'){requireIt(Number.isInteger(a)&&schools[a]);const lv=k.schools[a];requireIt(k.build[0]>=Math.max(unlock[a],lv+1)&&lv<5,'성 레벨을 먼저 올려 주세요.');spendXP(k,15*(lv+1));if(!lv&&a>=3)spendXP(k,10*a);k.schools[a]++;}
+ else if(cmd==='kswap'||cmd==='kfit'){const item=k.armory[b];requireIt(idle(h)&&item,'교체할 장비가 없어요.');const old=h.gear[item.slot];h.gear[item.slot]={r:item.r,n:item.n};if(old.empty)k.armory.splice(b,1);else k.armory[b]={...old,slot:item.slot};if([0,1,8,9,10,11].includes(item.slot))h.weapon=item.slot;}
+ else if(cmd==='kschool'){requireIt(Number.isInteger(a)&&schools[a]);const lv=k.schools[a];requireIt(k.build[0]>=Math.max(unlock[a],lv+1)&&lv<5,'성 레벨을 먼저 올려 주세요.');spendXP(k,15*(lv+1));if(!lv&&a>=3)spendXP(k,10*a);DQRealm.schedule(k,"school",a,schools[a]+" 훈련장",now);}
  else if(cmd==='ktrain'){const u=units[Math.floor(a/5)];requireIt(u&&Number.isInteger(a)&&k.schools[u[0]]>a%5&&[1,10,100,1000].includes(b),'해당 훈련장의 등급을 확인하세요.');requireIt(housed(k)+b<=capacity(k),"병영 수용 인원이 부족해요.");spendXP(k,price(a)*b);k.reserve[a]+=b;}
  else if(cmd==='krecruit'){requireIt(h&&!h.owned);spendXP(k,50*a);h.owned=true;}
  else if(cmd==='kassign'||cmd==='kmove'){requireIt(idle(h)&&Number.isInteger(b)&&b>=0&&b<types.length*5&&Number.isSafeInteger(c)&&c!==0);
@@ -1252,11 +1532,11 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
  else if(cmd==='khunt'){requireIt(idle(h)&&beasts[b]&&!k.heroes.some(x=>x.trip?.region===b),'출정할 수 없는 지역 또는 영웅이에요.');h.trip={region:b,end:now+1000*(12+b*5),power:strength(k,h,a),result:huntBattle(k,h,a,b)};}
  else if(cmd==='kreturn'){const t=h?.trip;requireIt(t&&now>=t.end,'아직 사냥 중이에요.');const n=t.region+1,win=t.result?.win??(t.power>=monster(t.region).power);
  h.army.forEach((v,j)=>{const loss=Math.ceil(v*(win?.04:.25));h.army[j]-=loss;k.injured[j]+=loss;});h.trip=null;
- if(win){const cit=k.citadel??=DQCitadel.read(k);if(n<=2)cit.gold+=8*n;else k.study+=10*n;h.xp+=50*n*n;k.resources=k.resources.map((v,i)=>v+n*(i===2?55:40));if(Math.random()<.25){const g=h.gear[t.region];g.r=Math.max(g.r,1+Math.floor(t.region/3));return {note:'승리 · '+rarity[g.r]+' '+gear[t.region]+' 획득'};}}return {note:win?'사냥 승리 · 경험치와 자원을 획득했어요.':'후퇴 · 부상병이 치료소에 도착했어요.'};}
- else if(cmd==='kheal'){requireIt(k.build[6]&&sum(k.injured),'치료소와 부상병이 필요해요.');let left=25*k.build[6];for(let j=0;j<types.length*5;j++){const n=Math.min(left,k.injured[j]);k.reserve[j]+=n;k.injured[j]-=n;left-=n;}}
+ if(win){const cit=k.citadel??=DQCitadel.read(k);if(n<=2)wallet.gold(8*n);else k.study+=10*n;h.xp+=50*n*n;if(Math.random()<.25){const g=h.gear[t.region];g.r=Math.max(g.r,1+Math.floor(t.region/3));return {note:'승리 · '+rarity[g.r]+' '+gear[t.region]+' 획득'};}}return {note:win?'사냥 승리 · 경험치와 자원을 획득했어요.':'후퇴 · 부상병이 치료소에 도착했어요.'};}
+ else if(cmd==='kheal'){const beds=(k.build[6]||0);requireIt(beds&&sum(k.injured),'치료소와 부상병이 필요해요.');let left=25*beds;for(let j=0;j<types.length*5;j++){const n=Math.min(left,k.injured[j]);if(!n)continue;DQRealm.schedule(k,'healS',j,types[Math.floor(j/5)]+' '+n+'명 치료',now,Math.ceil(DQRealm.rules.healTime/beds*(1-.05*(k.citadel?.tech?.[15]||0))));k.jobs.at(-1).qty=n;k.injured[j]-=n;left-=n;}}
  else if(cmd==='klead'){requireIt(idle(h));k.leader=a;}
- else if(cmd==='kgear'){requireIt(idle(h)&&gear[b]);const g=h.gear[b];requireIt(g.n<10||g.r<4);if(g.n===10){if(g.r===3){requireIt(k.crystals>=3,"신화 승급에는 별철 3개가 필요해요.");k.crystals-=3;}cost(k,[0,50,200]);g.n=0;g.r++;}else{cost(k,[0,5,Math.max(1,10*(1+g.n)-(k.build[7]||0)*2)]);g.n++;}}
- else if(cmd==='kraid'){requireIt(!f.run&&k.heroes.every(idle),'영웅 다섯 명이 모두 왕국에 있어야 해요.');const count=5+k.heroes.reduce((v,h)=>v+sum(h.army),0),p=k.heroes.reduce((v,h,i)=>v+strength(k,h,i),0);
+ else if(cmd==='kgear'||cmd==='kpolish'){requireIt(idle(h)&&gear[b]&&!h.gear[b].empty);const g=h.gear[b];requireIt(g.n<10||g.r<4);if(g.n===10){if(g.r===3){requireIt(k.crystals>=3,"신화 승급에는 별철 3개가 필요해요.");k.crystals-=3;}wallet.goldCost(200);g.n=0;g.r++;}else{wallet.goldCost(Math.max(1,DQRealm.rules.goldStep*(1+g.n)-(k.build[7]||0)*2));g.n++;}}
+ else if(cmd==='kraid'){requireIt(!f.run&&k.heroes.slice(0,5).every(idle),'영웅 다섯 명이 모두 왕국에 있어야 해요.');const count=5+k.heroes.slice(0,5).reduce((v,h)=>v+sum(h.army),0),p=k.heroes.slice(0,5).reduce((v,h,i)=>v+strength(k,h,i),0);
  const g=DQLegion.initial(6,0,p);Object.assign(g,{count,royal:true,row:9,boss:2100,enemy:580,wave:1,beat:0,targets:[]});f.run={n:9,start:now,step:0,visited:[],legion:g};}
  else requireIt(cmd==='kcollect');return {note:'왕국 기록을 저장했어요.'};}
  function raidStep(g,lane){g.tick++;g.beat++;g.lane=lane;const bossLane=(g.stage+Math.floor((g.beat-1)/4))%3;
@@ -1276,11 +1556,11 @@ globalThis.kingdomPanel=function(f,doIt,page,s){
  const field=(name,label,items)=>'<label>'+label+' <select data-king="'+name+'">'+options(items)+'</select></label>';
  const units=K.types.flatMap((t,i)=>Array.from({length:5},(_,j)=>[5*i+j,t+' · '+K.grades[j]]));
  const own=k.heroes.flatMap((h,i)=>h.owned?[[i,K.names[i]]]:[]);
- const section=(title,body)=>'<details class="keep-section"><summary>'+title+'</summary>'+body+'</details>';
+ const section=(title,body)=>'<details class="keep-section" '+(body.includes('data-fight=')?'open':'')+'><summary>'+title+'</summary>'+body+'</details>';
  const button=(id,label,off)=>doIt(id,label,off);
- const title='<div class="keep-banner"><small>다이아 왕국 · 서부 영지</small><h2>서광의 성채</h2><p>식량 '+k.resources[0]+'　목재 '+k.resources[1]+'　골드 '+k.resources[2]+'</p></div>';
+ const lv=DQEngine.levelInfo(s),title='<div class="keep-banner"><small>다이아 왕국 · 서부 영지</small><h2>서광의 성채</h2><p>보유 XP '+k.study+' · 골드 '+(s.gold||0)+'</p><p>내 캐릭터 Lv.'+lv.level+' · 누적 XP '+s.player.totalXp+'</p>'+button('klevel','내 캐릭터 레벨업 · '+(lv.next-s.player.totalXp)+' XP',k.study<lv.next-s.player.totalXp)+'</div>';
  const castle=page==='kingdom'?DQCitadelView.panel(s,k):'';
- const town=K.buildings.map((v,i)=>button('kbuild/'+i,v+' '+(k.build[i]||0)+'/5 · '+(k.build[i]?'증축':'건설')+(!i&&k.build[i]<5?' · '+(30*(1+k.build[i]))+' XP':''),k.build[i]>=5)).join('');
+ const town=K.buildings.map((v,i)=>[0,2,3,4].includes(i)?'':button('kbuild/'+i,v+' '+(k.build[i]||0)+'/5 · '+(k.build[i]?'증축':'건설')+(k.build[i]<5?' · '+(DQRealm.rules.facility*(1+(k.build[i]||0)))+' XP · 30분':''),k.build[i]>=5)).join('');
  const army=K.schools.map((name,i)=>{const lv=k.schools[i],next=lv+1,allowed=k.build[0]>=Math.max(K.unlock[i],next);
  const upgrade=button('kschool/'+i,(lv?'증축':'건설')+' · '+15*next+' XP'+(!lv&&i>=3?' · '+(10*i)+' XP':'')+' · 성 Lv.'+Math.max(K.unlock[i],next),!allowed||lv>=5);
  const choices=units.filter(([j])=>K.units[Math.floor(j/5)][0]===i&&j%5<lv);
@@ -1288,15 +1568,18 @@ globalThis.kingdomPanel=function(f,doIt,page,s){
  return section(name+' 훈련장 · '+(lv?'Lv.'+lv:'미건설'),upgrade+guide+(choices.length?field('unit','병종과 1명 훈련 비용',choices.map(([j,n])=>[j,n+' · '+K.price(j)+' XP']))+field('quantity','훈련 인원',[1,10,100,1000].map(n=>[n,n+'명']))+button('ktrain','훈련 시작'):i===6?DQView.btn('frontHub','영웅 훈련','btn soft','kheroes/0'):''));}).join('');
  const assign=field('hero','지휘관',own)+field('unit','병력',units.map(([j,n])=>[j,n+' · 대기 '+k.reserve[j]]))+'<label>인원 <input data-king="amount" type="number" min="1" value="1"></label>'+button('kassign','배정')+button('krecall','회수')+field('dest','이동할 영웅',own)+button('kmove','이동')+button('kequal','자동 균등 배분');
  const heroes=k.heroes.map((h,i)=>{const s=K.stats(h,i);return section(K.names[i]+' · '+(h.owned?'Lv.'+s.level:'미영입'),h.owned?
- '<p>'+K.skills[i]+' · 체력 '+s.hp+' · 공격 '+s.atk+' · 방어 '+s.def+' · 치명타 '+s.crit+'% · 공격 속도 +'+s.speed+' · 마법 공격 +'+s.magic+' · 회복 +'+s.regen+' · 지휘 '+sum(h.army)+'/'+s.cap+'</p><p>'+units.filter(([j])=>h.army[j]).map(([j,n])=>n+' '+h.army[j]).join(' · ')+'</p>'+field('slot','장비',K.gear.map((n,j)=>[j,K.rarity[h.gear[j].r]+' '+n+' +'+h.gear[j].n]))+button('kgear/'+i,'장비 강화 또는 승급')+button('kstudy/'+i,'영웅 XP 사용',!k.study)+((k.armory||[]).length?field('item','교체 장비',k.armory.map((g,j)=>[j,K.rarity[g.r]+' '+K.gear[g.slot]+' +'+g.n]))+button('kswap/'+i,'장비 교체'):'')+button('klead/'+i,(k.leader||0)===i?'일반 전투 지휘 중':'일반 전투 지휘관 지정',(k.leader||0)===i)+
+ DQCourt.loadout(k,h,i,button)+DQView.btn('frontAction',h.resting?'휴식 종료 · 지휘관 지정':'영웅궁 휴식','btn soft',(h.resting?'ctready/':'ctrest/')+i)+'<p>현재 체력 '+(h.health??s.hp)+'</p>'+button('kskill/'+i,'필살기 Lv.'+(1+h.skill)+' · 공격 +4 · 조각 '+DQRealm.rules.skill*(1+h.skill)+'개',k.fragments+h.shards<DQRealm.rules.skill*(1+h.skill))+'<p>'+K.skills[i]+' · 체력 '+s.hp+' · 공격 '+s.atk+' · 방어 '+s.def+' · 치명타 '+s.crit+'% · 공격 속도 +'+s.speed+' · 마법 공격 +'+s.magic+' · 회복 +'+s.regen+' · 지휘 '+sum(h.army)+'/'+s.cap+'</p><p>'+units.filter(([j])=>h.army[j]).map(([j,n])=>n+' '+h.army[j]).join(' · ')+'</p>'+button('kstudy/'+i,'영웅 XP 사용 · '+Math.min(k.study,60*k.schools[6],15*99**2-h.xp)+' XP',!k.study||s.level===100)+button('klead/'+i,(k.leader||0)===i?'일반 전투 지휘 중':'일반 전투 지휘관 지정',(k.leader||0)===i)+
  (h.trip?'<p>'+K.regions[h.trip.region]+' · 귀환 '+new Date(h.trip.end).toLocaleTimeString('ko-KR')+'</p>'+button('kreturn/'+i,'귀환 및 결과 확인'):
  '<p>출정 전투력 '+K.strength(k,h,i)+'</p>'+field('region','사냥터',K.beasts.map((v,j)=>{const m=K.monster(j);return [j,K.regions[j]+' · '+v+' Lv.'+m.level+' 체력 '+m.hp+' 공격 '+m.atk+' 전투력 '+m.power+' · 권장 T1 '+Math.ceil(m.power)+'명 · '+(K.huntBattle(k,h,i,j).win?'승리 예상':'후퇴 예상')]}))+button('khunt/'+i,'출정')):button('krecruit/'+i,'영입 · '+i*50+' XP'));}).join('');
- if(page==='kheroes')return title+heroes;if(page==='kbarracks')return army+section('출전 병력 배정',assign);
- return title+castle+'<nav class="fort-links">'+[['kingdom','중앙 왕궁'],['kbarracks','병영 · 훈련장'],['kshop','다이아 상점']].map(([p,n])=>DQView.btn('frontHub',n,'btn soft',p+'/0')).join('')+'</nav>'+section('영지 건설과 생산',town+'<p>증축 비용은 목표 레벨당 식량 10, 목재 25, 골드 20이에요. 생산 시설마다 분당 생산량이 8씩 늘어요.</p>'+button('kcollect','생산 자원 수확'))+DQView.btn('frontHub','군대 · 훈련장으로','btn soft','kbarracks/0')+section('치료소 · 부상 '+sum(k.injured)+'명',button('kheal','치료 후 대기 병력으로 복귀'))+heroes+section('황혼의 왕좌 · 영웅 스테이지','<p>다섯 영웅과 휘하 병력으로 3차 공세에 도전하세요. 승리 '+k.record+'회 · 별철 '+k.crystals+'개</p>'+button('kraid','연합군 출전',!!f.run||!k.heroes.every(h=>h.owned&&!h.trip)));
+ if(page==='kheroes')return title+'<p>'+(k.citadel?.report||'')+'</p>'+[0,1,2].map(i=>{
+ const c=k.citadel,t=c?.trips[i],line=c?.lines?.[i]||Array(20).fill(null);
+ return section('원정대 '+(i+1)+' · '+line.filter(x=>x!==null).length+'/20'+(t?' · 전투 보기':''),DQCourt.panel(k,i)+(t?'<p>'+DQCitadel.targets[t.target]+' · 귀환 '+new Date(t.end).toLocaleTimeString()+'</p>'+button('ctclaim/'+i,'결과 확인')+button('ctretreat/'+i,'후퇴'):
+ '<p>앞줄은 수호, 뒷줄은 원거리와 치유에 유리해요.</p>'+field('member','영웅',[...own,[-1,'비우기']])+field('pos','위치',line.map((_,p)=>[p,p+1]))+button('ctline/'+i,'선택 위치에 배치')+field('target','목표',DQCitadel.targets.map((n,j)=>[j,n+' · 전투력 '+[700,850,1750,2700,610,1100,1290][j]]))+button('ctdeploy/'+i,'영웅 부대 출전')));}).join('')+'<p>왕국 전투 승리 시 퍼즐 조각 획득 · 보유 '+k.fragments+'개</p>'+heroes;if(page==='kbarracks')return army+section('출전 병력 배정',assign);
+ return title+castle+'<nav class="fort-links">'+[['kingdom','중앙 왕궁'],['kbarracks','병영 · 훈련장'],['kshop','다이아 상점']].map(([p,n])=>DQView.btn('frontHub',n,'btn soft',p+'/0')).join('')+'</nav>'+section('시설 관리',town)+DQView.btn('frontHub','군대 · 훈련장으로','btn soft','kbarracks/0')+section('치료소 · 부상 '+sum(k.injured)+'명',button('kheal','치료 시작 · 완료 후 자동 복귀'))+DQView.btn('frontHub','영웅 관리','btn soft','kheroes/0')+section('황혼의 왕좌 · 영웅 스테이지','<p>다섯 영웅과 휘하 병력으로 3차 공세에 도전하세요. 승리 '+k.record+'회 · 별철 '+k.crystals+'개</p>'+button('kraid','연합군 출전',!!f.run||!k.heroes.slice(0,5).every(h=>h.owned&&!h.trip)));
 };
 globalThis.kingdomCommand=function(id,container){
  const read=name=>Number(container.querySelector('[data-king="'+name+'"]').value);
- if(id==='ktrain')return [id,read('unit'),read('quantity')].join('/');
+ if(id.startsWith('ctline/'))return id+'/'+read('member')+'/'+read('pos');if(id.startsWith('ctdeploy/'))return id+'/'+read('target');if(id==='ktrain')return [id,read('unit'),read('quantity')].join('/');
  if(['kassign','krecall','kmove'].includes(id)){const fields=container.querySelectorAll('[data-king="unit"]'),unit=Number(fields[fields.length-1].value);return [id==='krecall'?'kassign':id,read('hero'),unit,read('amount')*(id==='krecall'?-1:1),read('dest')].join('/');}
  if(id.startsWith('kswap/'))return id+'/'+read('item');if(id.startsWith('khunt/'))return id+'/'+read('region');if(id.startsWith('kgear/'))return id+'/'+read('slot');return id;
 };
@@ -1348,7 +1631,7 @@ function kingdomCastle(build){
    if(!Number.isInteger(lane)||lane<0||lane>2)throw Error('이동할 길을 확인하세요.');
    g.lane=lane;g.tick++;g.beat++;
    const special=g.leader!==undefined&&g.tick%5===0;
-   const t=g.troops,traits=t?.traits||{};const fire=manual||(g.heroStats?.speed>0&&g.tick%Math.max(2,8-g.heroStats.speed)===1)||(t?.speed>=3&&g.tick%3===1)||traits['속사']&&g.tick%3===0||special||g.weapon===2||g.weapon===7||g.beat%2===0,damage=Math.round((g.heroStats?.crit&&Math.random()*100<g.heroStats.crit?1.5:1)*(power(g)+(g.weapon===6?(g.heroStats?.magic||0):0)+(g.tick%3===0?(traits["돌진"]||0)+(traits["연쇄"]||0)+(traits["연속 베기"]||0)+(traits["폭발"]||0):0)+(traits["관통"]||0))*(special?[1.8,1.6,1,2.1,2][g.leader]:1)),result={fire,hit:false};if(special){result.label=DQKingdom.skills[g.leader];if(g.leader===2)g.guard=true;}
+   const t=g.troops,traits=t?.traits||{};const fire=manual||(g.heroStats?.speed>0&&g.tick%Math.max(2,8-g.heroStats.speed)===1)||(t?.speed>=3&&g.tick%3===1)||traits['속사']&&g.tick%3===0||special||g.weapon===2||g.weapon===7||g.beat%2===0,damage=Math.round((g.heroStats?.crit&&Math.random()*100<g.heroStats.crit?1.5:1)*(power(g)+(g.weapon===6?(g.heroStats?.magic||0):0)+(g.tick%3===0?(traits["돌진"]||0)+(traits["연쇄"]||0)+(traits["연속 베기"]||0)+(traits["폭발"]||0):0)+(traits["관통"]||0))*(special?[1.8,1.6,1,2.1,2][g.leader%5]:1)),result={fire,hit:false};if(special){result.label=DQKingdom.skills[g.leader];if(g.leader%5===2)g.guard=true;}
    if(g.row===9){
      const bossLane=(g.stage+Math.floor((g.beat-1)/4))%3;
      if(fire){if(g.enemy>0){const kills=Math.min(g.enemy,Math.max(1,Math.floor(damage/7)));g.enemy-=kills;g.score+=kills;g.kills=(g.kills||0)+kills;result.hit=true;}
@@ -1539,7 +1822,7 @@ function kingdomCastle(build){
   const festivals=['기간 한정 보스','희귀 몬스터','숨은 보물상자','계절 축제','추가 골드','한정 무기 축제'];
   function reward(s,f,post,now,xp,dia,reason){
     const day=daily(now);if(f.pay?.day!==day)f.pay={day,dia:0,xp:0};
-    dia=Math.min(dia,1-f.pay.dia);xp=Math.min(Math.ceil(xp*(has(s,12)?1.1:1)),100-f.pay.xp);
+    dia=0;xp=Math.min(Math.ceil(xp*(has(s,12)?1.1:1)),100-f.pay.xp);
     f.pay.dia+=dia;f.pay.xp+=xp;if(xp||dia)post(s,dia,0,xp,reason,now);return {xp,dia};
   }
   function encounter(s,id,now){
@@ -1569,21 +1852,22 @@ function kingdomCastle(build){
   function handle(s,a,post,now,rand){
     const f=s.frontier??=empty(),[cmd,raw,other]=String(a.id).split('/'),n=Number(raw),w=Number(a.world??0),world=worlds[w];
     check(world&&Number.isInteger(w)&&w*4<=f.cleared);const h=f.homes[w],e=event(now);
-    const pay=(cost,reason)=>{spend(s,cost);};
-    if(cmd==='kexchange'){check(DQMarket.available(s)>=2,'사용 가능한 다이아 2개가 필요해요.');post(s,-2,0,0,'왕국 XP 60 구매',now);const k=f.kingdom??=Kingdom.fresh(now);k.study=(k.study||0)+60;return {note:'60 XP를 받았어요.'};}if(cmd.startsWith('ct'))return Citadel.run(s,a,now);
-    if(cmd.startsWith('k'))return Kingdom.act(f,a.id,now,{spend:pay,credit:(n,reason)=>post(s,n,0,0,reason,now)});
+    const pay=(cost,reason)=>DQRealm.buy(s,cost,reason,post,now);
+    if(cmd==='klevel'){const lv=DQEngine.levelInfo(s),cost=lv.next-s.player.totalXp;spend(s,cost);s.player.totalXp+=cost;s.legacyGrowth=Math.max((s.legacyGrowth||0)+1,lv.level);return {note:'캐릭터 Lv.'+(lv.level+1)};}
+    if(cmd==='kexchange'){const {exchangeCost,exchangeXP}=DQRealm.rules;check(DQMarket.available(s)>=exchangeCost,'사용 가능한 다이아가 부족해요.');post(s,-exchangeCost,0,0,'왕국 XP 구매',now);const k=f.kingdom??=Kingdom.fresh(now);k.study=(k.study||0)+exchangeXP;return {note:exchangeXP+' XP를 받았어요.'};}if(cmd.startsWith('ct'))return Citadel.run(s,a,now,post);
+    if(cmd.startsWith('k'))return Kingdom.act(f,a.id,now,{goldCost:n=>DQRealm.gold(s,n),gold:n=>s.gold=(s.gold||0)+n,spend:pay,credit:(n,reason)=>post(s,n,0,0,reason,now)});
     if(cmd==='recruit'){check(crew[n]&&!f.roster?.includes(n));pay(crew[n][2],crew[n][0]+' 영입');(f.roster??=[]).push(n);if((f.team??=[]).length<4)f.team.push(n);}
     else if(cmd==='party'){check(f.roster?.includes(n));if(f.team.includes(n))f.team=f.team.filter(i=>i!==n);else{check(f.team.length<4,'먼저 동료 한 명을 대기시켜 주세요.');f.team.push(n);}}
     else if(cmd==='armyStart'){
       check(!f.run&&Number.isInteger(n)&&Legion.stages[n]&&n<=armyAccess(s),'이전 전투에서 먼저 승리하세요.');const item=s.inventory.find(i=>i.id===s.equipped.sword);
       f.run={n:9,start:now,step:0,seed:0,visited:[],pos:0,legion:Legion.initial(n,weapon(f.selected).base,item?.plus||0)};
-      f.kingdom=Kingdom.prepare(f.kingdom||Kingdom.fresh(now));if(f.kingdom){const i=f.kingdom.leader||0,h=f.kingdom.heroes[i];check(!(f.kingdom.citadel?.rest>now&&f.kingdom.citadel.restLeader===i&&Kingdom.sum(h.army)>0),'병력이 병영에서 쉬고 있어요. 15초 후 다시 출전하세요.');check(!Object.values(f.kingdom.citadel?.trips||{}).some(t=>t.lead===i),'원정 중인 지휘관이에요.');check(!h.resting,'영웅궁에서 출전 준비를 선택하세요.');check(!h.trip,'지휘관이 사냥 중이에요. 다른 지휘관을 선택하세요.');Object.assign(f.run.legion,{mode:other||'field',troops:Kingdom.force(h.army),count:1+Kingdom.sum(h.army),leader:i,weapon:[0,2,8,6,5][i],bonus:Math.floor(Kingdom.stats(h,i).atk/5*(h.health===undefined?1:.5+.5*Math.min(1,h.health/Kingdom.stats(h,i).hp)))});const g=f.run.legion;g.heroStats=Kingdom.stats(h,i);g.roster=h.army.flatMap((n,j)=>{if(!n)return [];const [,atk,def,hp]=Kingdom.units[Math.floor(j/5)],rank=1+j%5;return [{j,n,hp:hp*rank,max:hp*rank,def:def*rank,atk:atk*rank}];});check(['field','boss','siege'].includes(g.mode));if(g.mode==='boss'){g.row=9;g.enemy=5+n*2;g.boss=100+n*30;g.targets=[];}}
+      f.kingdom=Kingdom.prepare(f.kingdom||Kingdom.fresh(now));if(f.kingdom){const i=f.kingdom.leader||0,h=f.kingdom.heroes[i];check(!(f.kingdom.citadel?.rest>now&&f.kingdom.citadel.restLeader===i&&Kingdom.sum(h.army)>0),'병력이 병영에서 쉬고 있어요. 15초 후 다시 출전하세요.');check(!Object.values(f.kingdom.citadel?.trips||{}).some(t=>t.lead===i||t.members?.includes(i)),'원정 중인 지휘관이에요.');check(!DQCourt.busy(f.kingdom,i),'훈련이나 치료 중이에요.');check(!h.resting,'영웅궁에서 출전 준비를 선택하세요.');check(!h.trip,'지휘관이 사냥 중이에요. 다른 지휘관을 선택하세요.');Object.assign(f.run.legion,{mode:other||'field',troops:Kingdom.force(h.army,f.kingdom),count:1+Kingdom.sum(h.army),leader:i,weapon:[0,2,8,6,5][i%5],bonus:Math.floor(Kingdom.stats(h,i).atk/5*(h.health===undefined?1:.5+.5*Math.min(1,h.health/Kingdom.stats(h,i).hp)))});const g=f.run.legion;g.heroStats=Kingdom.stats(h,i);g.roster=h.army.flatMap((n,j)=>{if(!n)return [];const [,atk,def,hp]=Kingdom.units[Math.floor(j/5)],rank=1+j%5;const boost=DQCourt.crew(f.kingdom,j),life=Math.ceil(hp*rank*boost.hp);return [{j,n,hp:life,max:life,def:def*rank*boost.def,atk:atk*rank*boost.atk}];});check(['field','boss','siege'].includes(g.mode));if(g.mode==='boss'){g.row=9;g.enemy=5+n*2;g.boss=100+n*30;g.targets=[];}}
     }
     else if(cmd==='army'){
       const r=f.run;check(r?.n===9&&r.start===Number(other)&&r.legion.tick===a.tick);
-      const result=r.legion.royal?DQKingdom.raidStep(r.legion,n):Legion.step(r.legion,n,a.manual===true);if(result.end==='승리'&&r.legion.royal){const k=f.kingdom;k.record++;k.crystals+=10;k.heroes.forEach((h,i)=>{h.xp+=4500;h.gear[i].r=Math.max(3,h.gear[i].r);});}if(result.end==='승리'&&!r.legion.royal)f.armyUnlocked=Math.max(armyAccess(s),Math.min(6,r.legion.stage+1));if(result.end){Citadel.back(f.kingdom,r.legion,now);const award=result.end==='승리'?10+5*r.legion.stage:0;endGame(f,result.end,award);
-        if(award){const k=f.kingdom??=Kingdom.fresh(now);k.study=(k.study||0)+award;const diamonds=1+Math.floor(r.legion.stage/3);post(s,diamonds,0,0,"왕국 전투 승리",now);f.lastGame.loot=diamonds+" 💎";s.player.totalXp+=award;s.player.freeXp+=award;
-          s.ledger.push({id:'army-'+(++s.sequence).toString(36),at:now,reason:'병력 성장 전투 승리',diamonds:0,total:award,free:award,balance:s.player.diamonds,totalAfter:s.player.totalXp,freeAfter:s.player.freeXp});}
+      const result=r.legion.royal?DQKingdom.raidStep(r.legion,n):Legion.step(r.legion,n,a.manual===true);if(result.end==='승리'&&r.legion.royal){const k=f.kingdom;k.record++;k.crystals+=10;k.heroes.slice(0,5).forEach((h,i)=>{h.xp+=4500;h.gear[i].r=Math.max(3,h.gear[i].r);});}if(result.end==='승리'&&!r.legion.royal)f.armyUnlocked=Math.max(armyAccess(s),Math.min(6,r.legion.stage+1));if(result.end){Citadel.back(f.kingdom,r.legion,now);const award=result.end==='승리'?10+5*r.legion.stage:0;endGame(f,result.end,award);
+        if(award){const k=f.kingdom??=Kingdom.fresh(now);k.study=(k.study||0)+award;k.fragments=(k.fragments||0)+DQRealm.rules.fragments;f.lastGame.loot="퍼즐 조각 +"+DQRealm.rules.fragments;s.player.totalXp+=award;s.legacyGrowth=Math.max(s.legacyGrowth||0,DQEngine.levelInfo(s).level-1);
+          s.ledger.push({id:'army-'+(++s.sequence).toString(36),at:now,reason:'병력 성장 전투 승리',diamonds:0,total:award,free:0,balance:s.player.diamonds,totalAfter:s.player.totalXp,freeAfter:s.player.freeXp});}
         return result;}return {...result,legion:r.legion};
     }
     else if(cmd==='growth'){
@@ -1603,7 +1887,7 @@ function kingdomCastle(build){
     else if(cmd==='tile'){const [z,y,x]=raw.split('.').map(Number);check(h&&[z,y,x].every(Number.isInteger)&&z>=0&&z<h.floors&&y>=0&&y<h.width&&x>=0&&x<h.width);const k=Number(other),old=h.tiles[raw];
       if(k===-1){check(old!==undefined);add(f.stock,old);delete h.tiles[raw];}else{check(blocks[k]&&f.stock[k]>0&&old===undefined,'빈 칸과 보유 블록을 확인하세요.');f.stock[k]--;h.tiles[raw]=k;}}
     else if(cmd==='arm'){check(n>=1&&n<=8&&Number.isInteger(n)&&(!f.arms[n]||n===8));pay(n===8?5:4+n,'무기 상점');f.arms[n]=true;if(n===8){f.guard=Math.max(1,f.guard);f.life=12+4*f.guard;}if(f.slots.length<4&&!f.slots.includes(n))f.slots.push(n);}
-    else if(cmd==='upgrade'){check(f.guard>0&&f.guard<5);pay(3+f.guard,'방패 강화');f.guard++;f.life=12+4*f.guard;}
+    else if(cmd==='upgrade'){check(f.guard>0&&f.guard<5);DQRealm.gold(s,3+f.guard);f.guard++;f.life=12+4*f.guard;}
     else if(cmd==='potion'){pay(1,'여행 물약');f.potions=(f.potions||0)+1;}
     else if(cmd==='drink'){check(s.battle&&f.potions>0&&s.battle.heroHp<s.battle.player.hp,'체력과 보유 물약을 확인하세요.');f.potions--;s.battle.heroHp=Math.min(s.battle.player.hp,s.battle.heroHp+20);}
     else if(cmd==='register'){check(f.arms[n]||(n===20&&f.potions>0)||(n===21&&has(s,11)));if(f.slots.includes(n)){check(n>=20||f.slots.some(k=>k!==n&&k<20),'무기 한 종류는 남겨 주세요.');f.slots=f.slots.filter(k=>k!==n);if(f.selected===n)f.selected=f.slots.find(k=>k<20);}else{check(f.slots.length<4,'먼저 슬롯 한 칸을 비워 주세요.');f.slots.push(n);}}
@@ -1643,8 +1927,9 @@ function kingdomCastle(build){
 <script>
 /* 순수 게임 규칙. 모든 명령은 복사본에서 완료된 뒤 한 번에 저장된다. */
 (() => {
+  if(!globalThis.DQRealm)require('./realm-rules.js');
   'use strict';
-  const D=globalThis.DQData || require('./data.js');
+  if(!globalThis.DQCourt)require('./court.js');const D=globalThis.DQData || require('./data.js');
   const Special=globalThis.DQSpecial||require('./special.js');
   const Market=globalThis.DQMarket||require('./market.js');
   const Front=globalThis.DQFront||require('./frontier.js');
@@ -1685,7 +1970,7 @@ function kingdomCastle(build){
   function post(s,diamonds,total,free,reason,now){
     const p=s.player;
     check(p.diamonds+diamonds>=0,'다이아가 부족해요.');
-    check((s.gold||0)+free>=0,'모험 골드가 부족해요.');
+    check((s.gold||0)+free>=0,'골드가 부족해요.');
     integer(p.diamonds+diamonds);integer((s.gold||0)+free);
     p.diamonds+=diamonds;s.gold=(s.gold||0)+free;
     if(diamonds>0) s.metrics.earned+=diamonds;
@@ -1906,6 +2191,7 @@ function kingdomCastle(build){
     const now=env.now??Date.now(),day=dateKey(now);
     if(adminActions.has(action))check(env.admin,'부모님 PIN 확인이 필요해요.');
     const s=copy(original),p=s.player,c=s.config,r=c.rules;
+    DQRealm.migrate(s);DQRealm.settle(s.frontier?.kingdom,now);
     
     let result={};
     if(s.battle)check(['frontSlot','frontWard','petHeal','petMagic','healPulse','petStrike','jointStrike','summon',...Special.spells,'attack','guard','break','fastBattle','mute','speed'].includes(action),'진행 중인 전투를 먼저 마쳐 주세요.');
@@ -1954,7 +2240,7 @@ function kingdomCastle(build){
       }
       case 'buy':{
         const def=find(c.gear,a.id);check(def.origin==='shop','모험에서 획득하는 장비예요.');
-        DQFront.spend(s,def.price);
+        DQRealm.buy(s,def.price,def.name,post,now);
         const item=addItem(s,def.id);result={item:item.id};break;
       }
       case 'discard':{
@@ -1964,7 +2250,7 @@ function kingdomCastle(build){
         result={count:discarded.size};break;
       }
       case 'speed':s.battleSpeed=s.battleSpeed===2?1:2;break;
-      case 'buyKit':DQFront.spend(s,r.kitPrice);s.kits++;break;
+      case 'buyKit':DQRealm.buy(s,r.kitPrice,'정비 키트',post,now);s.kits++;break;
       case 'repair':{
         const item=find(s.inventory,a.id);
         check(s.kits>0,'정비 키트가 필요해요.');check(item.durability<item.maxDurability,'내구도가 가득 차 있어요.');
@@ -1982,7 +2268,7 @@ function kingdomCastle(build){
         const item=find(s.inventory,a.id),def=find(c.gear,item.defId);
         check(item.plus<r.upgradeCosts.length,'최대 강화 단계예요.');
         const cost=r.upgradeCosts[item.plus];
-        DQFront.spend(s,cost);
+        DQRealm.gold(s,cost);
         const success=(env.random||Math.random)()*100<r.chance;
         if(success){item.plus++;s.metrics.upgrades++;}
         const destroyed=!success&&def.origin==='drop';
@@ -2037,7 +2323,7 @@ function kingdomCastle(build){
       }
       case 'requestReward':{
         const reward=find(c.rewards,a.id),qty=integer(a.qty,1,999);
-        const cost=reward.cost*qty,currency=reward.type==='screen'?'다이아':'XP';
+        const cost=reward.cost*qty,currency='다이아';
         check((currency==='XP'?DQFront.purse(s):p.diamonds)>=cost,'신청에 필요한 '+currency+'가 부족해요.');
         s.orders.push({id:uid(s,'order'),rewardId:reward.id,name:reward.name,type:reward.type,value:reward.value,
           qty,cost,currency,status:'pending',at:now,note:a.note?label(a.note,80):''});
@@ -2226,6 +2512,7 @@ function kingdomCastle(build){
   };
   function updateCatalog(s){
     assert(obj(s)&&s.version===1&&obj(s.config)&&Array.isArray(s.config.gear)&&Array.isArray(s.config.monsters));
+    DQRealm.migrate(s);DQRealm.settle(s.frontier?.kingdom,Date.now());
     if(!s.familyQuests){
       for(const row of s.questLog)if(row.status==='pending'&&row.day<E.dateKey())row.requiresCleaning=false;
       const added=['vacuum','breakfast','lunch','dinner','bathroom','bedtime','read40','read80','booklog'];
@@ -2338,6 +2625,15 @@ function kingdomCastle(build){
       });
     });
   }
+  const snapshotKey=key+'.beforeKingdom28';
+  async function kingdomBackup(){
+    const db=await openDatabase();
+    return new Promise((resolve,reject)=>{
+      const req=db.transaction('saves').objectStore('saves').get(snapshotKey);
+      req.onsuccess=()=>resolve(req.result?encode(JSON.parse(req.result)):null);
+      req.onerror=()=>reject(req.error);
+    });
+  }
   async function sync(){
     const db=await openDatabase();
     return new Promise((resolve,reject)=>{
@@ -2345,9 +2641,11 @@ function kingdomCastle(build){
       let chosen,raw,cause;
       request.onsuccess=()=>{try{
         const mirror=localStorage.getItem(key);
+        const original=request.result??mirror;
+        if(original&&!JSON.parse(original).kingdom28){const prior=store.get(snapshotKey);prior.onsuccess=()=>{if(prior.result===undefined)store.put(original,snapshotKey);};}
         if(request.result!==undefined){try{chosen=validate(updateCatalog(JSON.parse(request.result)));}catch(error){if(!mirror)throw error;chosen=read();}}
         else chosen=read();
-        raw=JSON.stringify(chosen);if(raw!==request.result)store.put(raw,key);
+        chosen.kingdom28=true;raw=JSON.stringify(chosen);if(raw!==request.result)store.put(raw,key);
       }catch(error){cause=error;tx.abort();}};
       tx.onabort=()=>reject(cause||tx.error||Error('저장 기록을 읽지 못했어요.'));
       tx.oncomplete=()=>{try{localStorage.setItem(key,raw);localStorage.setItem(key+'.saved','1');resolve(chosen);}catch(error){reject(error);}};
@@ -2381,7 +2679,7 @@ function kingdomCastle(build){
   async function verifyPin(pin){
     const saved=JSON.parse(localStorage.getItem(pinKey)||'null');return !!saved && await digest(pin,saved.salt)===saved.hash;
   }
-  globalThis.DQStore={mode,key,read,sync,commit,replace,encode,decode,validate,previousBackup,hasPin,setPin,verifyPin};
+  globalThis.DQStore={mode,key,read,sync,commit,replace,encode,decode,validate,kingdomBackup,previousBackup,hasPin,setPin,verifyPin};
 })();
 
 </script>
@@ -3753,7 +4051,7 @@ function kingdomCastle(build){
     return `<section class="panel character-card">${head('shield','캐릭터 상태',btn('customize',`${I('edit')} 꾸미기`,'text-btn'))}
       <div class="profile-row"><div class="portrait-box">${A.portrait(p.look)}</div><div class="profile-meta"><div class="profile-name"><h3>${esc(p.name)}</h3></div><p>${I('leaf')} ${esc(getTitle())}</p></div>
       ${iconBtn('achievements','trophy','칭호와 업적','medal-btn')}</div>
-      ${info('모험 골드',fmt(s.gold||0))}
+      ${info('골드',fmt(s.gold||0))}
       ${statTiles(v)}<p class="hint">여섯 부위 장비 보너스 ${E.resonance(s)}단계 · 가장 낮은 부위의 등급과 강화 합계가 3부터 오를 때마다 체력 +12, 공격 +3, 방어 +2를 얻어요.</p><div class="gear-head"><strong>장착 장비</strong><span>${Object.values(s.equipped).filter(Boolean).length} / 6</span></div>
       ${slotsView()}</section>`;
   }
@@ -3788,7 +4086,7 @@ function kingdomCastle(build){
   function adventure(){
     const stage=D.stages.find(st=>st.id===u.stage)||D.stages[0],monsters=s.config.monsters.filter(m=>m.stage===stage.id);
     return `${titleBlock('모험 지도','몬스터를 순서대로 처치하고 보스에게 도전하세요.',btn('bestiary',I('book')+' 도감','btn soft'))}
-      ${btn('expedition','펫 잡기 모험','btn soft')} ${btn('visitHouse','내 성','btn soft')} ${btn('frontHub','세계 탐험 · 미니게임','btn primary','map/0')} ${btn('dailyTitan','별잠 거인 · 일일 도전','btn gold')} ${info('모험 골드',fmt(s.gold||0)+' G')}<p class="hint">1–6 초보자의 숲 · 7–12 철의 광산 · 13–18 마법의 왕국 · 19–24 영웅의 전장 · 25–30 드래곤의 섬</p>${DQMap.render(D.stages,stage,Object.fromEntries(D.stages.map(st=>{
+      ${btn('expedition','펫 잡기 모험','btn soft')} ${btn('visitHouse','내 성','btn soft')} ${btn('frontHub','세계 탐험 · 미니게임','btn primary','map/0')} ${btn('dailyTitan','별잠 거인 · 일일 도전','btn gold')} ${info('골드',fmt(s.gold||0)+' G')}<p class="hint">1–6 초보자의 숲 · 7–12 철의 광산 · 13–18 마법의 왕국 · 19–24 영웅의 전장 · 25–30 드래곤의 섬</p>${DQMap.render(D.stages,stage,Object.fromEntries(D.stages.map(st=>{
         const group=s.config.monsters.filter(m=>m.stage===st.id),cleared=!!s.kills[group.at(-1).id];
         return [st.id,{cleared,open:E.available(s,group[0]),current:!cleared&&E.nextMonster(s).stage===st.id,kills:group.filter(m=>s.kills[m.id]).length,total:group.length}];
       })))}
@@ -3807,15 +4105,15 @@ function kingdomCastle(build){
     const defs=s.config.gear.filter(g=>g.origin==='shop'&&(u.shopSlot==='all'||g.slot===u.shopSlot));
     defs.sort((a,b)=>a.rank-b.rank||D.slots.findIndex(x=>x.id===a.slot)-D.slots.findIndex(x=>x.id===b.slot));
     const kit=['all','kit'].includes(u.shopSlot);
-    return `${titleBlock('장비 상점','사용 가능한 XP로 장비를 골라요.',DQFront.purse(s)+' XP · '+s.player.diamonds+' 다이아')}
-      ${tabs}${filters('shopSlot',u.shopSlot,[['kit','소모품']])}<div class="catalog-grid">${defs.map(g=>`<article class="catalog-card item-card rank-${g.rank}"><div class="catalog-top">${rankBadge(g.rank)}<span>${esc(D.slots.find(x=>x.id===g.slot).name)}</span></div><div class="item-illustration">${A.item(g.slot,g.rank)}</div><h3>${esc(g.name)}</h3><p class="muted">${statText(g.stats)}</p>${btn('shopItem',(g.price+' XP')+'<span>상세 보기</span>','buy-link',g.id)}</article>`).join('')}
-      ${kit?`<article class="catalog-card"><div class="catalog-top">${badge('소모품','green')}</div><div class="item-illustration kit-art">${I('hammer')}</div><h3>정비 키트</h3><p class="muted">장비 하나의 내구도 +${fmt(s.config.rules.kitRepair)}</p>${btn('kitInfo',(s.config.rules.kitPrice+' XP')+'<span>상세 보기</span>','buy-link')}</article>`:''}</div>`;
+    return `${titleBlock('장비 상점','다이아로 구매하고 골드로 강화해요.',DQFront.purse(s)+' XP · '+s.player.diamonds+' 다이아')}
+      ${tabs}${filters('shopSlot',u.shopSlot,[['kit','소모품']])}<div class="catalog-grid">${defs.map(g=>`<article class="catalog-card item-card rank-${g.rank}"><div class="catalog-top">${rankBadge(g.rank)}<span>${esc(D.slots.find(x=>x.id===g.slot).name)}</span></div><div class="item-illustration">${A.item(g.slot,g.rank)}</div><h3>${esc(g.name)}</h3><p class="muted">${statText(g.stats)}</p>${btn('shopItem',(g.price+' 다이아')+'<span>상세 보기</span>','buy-link',g.id)}</article>`).join('')}
+      ${kit?`<article class="catalog-card"><h3>왕국 XP</h3><p>보유 다이아 ${s.player.diamonds}개 · ${DQFront.purse(s)} XP</p>${btn('frontAction',DQRealm.rules.exchangeCost+' 다이아로 '+DQRealm.rules.exchangeXP+' XP 구매','btn primary','kexchange')}</article><article class="catalog-card"><div class="catalog-top">${badge('소모품','green')}</div><div class="item-illustration kit-art">${I('hammer')}</div><h3>정비 키트</h3><p class="muted">장비 하나의 내구도 +${fmt(s.config.rules.kitRepair)}</p>${btn('kitInfo',(s.config.rules.kitPrice+' 다이아')+'<span>상세 보기</span>','buy-link')}</article>`:''}</div>`;
   }
   function inventory(){
     const gear=s.inventory.map(x=>({item:x,def:E.byId(s.config.gear,x.defId)}))
       .filter(x=>u.invSlot==='all'||x.def.slot===u.invSlot)
       .sort((a,b)=>u.invSort==='rank'?b.def.rank-a.def.rank||b.item.plus-a.item.plus:parseInt(b.item.id.split('-').pop(),36)-parseInt(a.item.id.split('-').pop(),36));
-    return `${titleBlock('인벤토리','장비를 장착하고 모험 골드로 강화하세요.',badge('정비 키트 '+fmt(s.kits)+'개','neutral'))}
+    return `${titleBlock('인벤토리','장비를 장착하고 골드로 강화하세요.',badge('정비 키트 '+fmt(s.kits)+'개','neutral'))}
       <section class="panel equipped-panel">${head('shield','착용 중인 장비')}${slotsView()}</section>
       <div class="section-line"><h2>보유 장비 <small>${s.inventory.length}</small></h2>${select('invSort','정렬',[['rank','등급 높은 순'],['new','최근 획득순']],u.invSort)}</div>
       ${DQMarketView.boxList(s,true)}<div class="button-row">${u.discardMode?btn('discardMode','선택 취소','btn soft')+btn('discardPreview',u.discardIds.length+'개 버리기','btn gold','',!u.discardIds.length):btn('discardMode','버리기','btn soft','',!s.inventory.length)}</div>
@@ -3833,10 +4131,10 @@ function kingdomCastle(build){
   }
   function rewards(){
     const catalog=u.rewardTab==='catalog';
-    return `${titleBlock('보상 교환소','시간권은 다이아로, 그 외 보상은 XP로 교환해요.',DQFront.purse(s)+' XP · '+s.player.diamonds+' 다이아')}
+    return `${titleBlock('보상 교환소','현실 보상은 다이아로 교환해요.',DQFront.purse(s)+' XP · '+s.player.diamonds+' 다이아')}
       ${tabBar([['catalog','교환하기'],['tickets','내 교환권']],'rewardTab',u.rewardTab)}
       ${catalog?`<p class="notice">${I('shield')} 부모님이 승인하면 표시된 금액이 차감되고 교환권이 지급돼요.</p>
-      <div class="reward-grid">${s.config.rewards.map(v=>`<article class="panel reward-card"><span class="tile-icon ${v.type==='screen'?'blue':v.type==='allowance'?'amber':v.type==='family'?'pink':'mint'}">${I(v.icon)}</span><div class="row-copy"><small>${rewardNames[v.type]}</small><h3>${esc(v.name)}</h3>${(v.type==='screen'?diamond(v.cost):v.cost+' XP')}</div>${btn('rewardInfo','신청','small-btn ready',v.id)}</article>`).join('')||empty('gift','등록된 보상이 없어요','부모님 관리에서 보상을 추가할 수 있어요.')}</div>`:tickets()}`;
+      <div class="reward-grid">${s.config.rewards.map(v=>`<article class="panel reward-card"><span class="tile-icon ${v.type==='screen'?'blue':v.type==='allowance'?'amber':v.type==='family'?'pink':'mint'}">${I(v.icon)}</span><div class="row-copy"><small>${rewardNames[v.type]}</small><h3>${esc(v.name)}</h3>${diamond(v.cost)}</div>${btn('rewardInfo','신청','small-btn ready',v.id)}</article>`).join('')||empty('gift','등록된 보상이 없어요','부모님 관리에서 보상을 추가할 수 있어요.')}</div>`:tickets()}`;
   }
   function main(){
     const content={home,quests,adventure,shop,inventory,rewards,admin:()=>DQAdmin.page()}[u.tab]||home;
@@ -3858,7 +4156,7 @@ function kingdomCastle(build){
      if(inventory&&!count)return '';
      return '<article class="chest-card"><span class="chest-icon">'+icons[i]+'</span><div><h3>'+name+'</h3><small>보유 '+count+'개</small></div>'+
      (inventory?btn('marketPick','개봉 수량 선택','btn soft','open/'+i,!r.enabled):
-       btn('marketPick',t.price+' XP로 구매','btn primary','box/'+i,!r.enabled)+
+       btn('marketPick',t.price+' 다이아로 구매','btn primary','box/'+i,!r.enabled)+
        '<details><summary>획득 가능한 보상과 확률</summary>'+M.kinds.map((k,j)=>info(k+(j===0?' '+t.dia+' 골드':j===1?' '+t.xp+' 골드':''),t.weights[j]+'%')).join('')+
        info('발톱을 제외한 장비의 등급 확률',DQData.ranks.map((n,j)=>n+' '+M.grades[i][j]+'%').join(' · '))+
        '<p class="hint">같은 등급의 캐릭터 장비, 펫 장비 다섯 부위, 먹이 다섯 종류는 각각 균등하게 선택돼요. 상자마다 한 가지 보상을 받아요.</p></details>')+'</article>';}).join('')+
@@ -3905,7 +4203,7 @@ function kingdomCastle(build){
     const gear=K.bag(s).map(i=>'<article class="panel content-panel">'+info(K.marks[i.slot]+' '+K.title(i)+' +'+i.plus,i.owner?esc(s.companions.book[i.owner].name)+' 착용':'보관 중')+
       (i.slot===2?info('발톱 효과',K.elements[K.element(i)][3]):'')+
       info('내구도',i.hp+' / '+(i.max??100))+info('능력치',statline(K.itemStats(s,i)))+
-      btn(i.owner?'kitOff':'kitWear',i.owner?'해제':'착용','btn soft',i.id,!i.owner&&!target)+btn('kitUp','강화 · '+K.cost(s,i)+' XP','btn soft',i.id,i.plus===5||DQFront.purse(s)<K.cost(s,i))+btn('kitMend','정비 키트 사용','btn soft',i.id,!s.kits||i.hp===(i.max??100))+btn('kitTrashAsk','버리기','btn soft',i.id,!!i.owner)+'</article>').join('');
+      btn(i.owner?'kitOff':'kitWear',i.owner?'해제':'착용','btn soft',i.id,!i.owner&&!target)+btn('kitUp','강화 · '+K.cost(s,i)+' 골드','btn soft',i.id,i.plus===5||(s.gold||0)<K.cost(s,i))+btn('kitMend','정비 키트 사용','btn soft',i.id,!s.kits||i.hp===(i.max??100))+btn('kitTrashAsk','버리기','btn soft',i.id,!!i.owner)+'</article>').join('');
     return ['펫 장비 관리',picker+(target?loadout(s,target):'')+btn('openKitShop','펫 장비 상점으로','btn primary full',target)+'<p class="hint">강화 성공률 '+s.config.rules.chance+'%. 실패 시 골드를 소모하며 보물상자에서 얻은 새 장비는 소멸해요.</p><h3>보유 장비 '+K.bag(s).length+'개</h3>'+gear];
   }
   function catalog(s,u){
@@ -3914,9 +4212,9 @@ function kingdomCastle(build){
     return '<h2>펫 장비 상점</h2>'+pets.map(([id,v])=>btn('kitPet',esc(v.name),id===target?'btn primary':'btn soft',id)).join('')+
       V.tabBar(K.slots.map((n,i)=>[String(i),n]),'kitSlot',String(slot))+info('비교할 착용 장비',equipped?K.title(equipped)+' +'+equipped.plus:'빈 슬롯')+
       '<div class="catalog-grid">'+(slot===2?Object.keys(K.elements):DQData.ranks).map((name,index)=>{const rank=slot===2?0:index,i={slot,rank,plus:0,element:slot===2?name:undefined},v=K.itemStats(s,i),cost=K.model(s,slot,rank).price;
-        return '<article class="catalog-card">'+(slot===2?K.elements[name][0]:V.rankBadge(rank))+'<div class="item-illustration">'+art(i)+'</div><h3>'+K.title(i)+'</h3><p>'+statline(v)+(slot===2?' · '+K.elements[name][3]:'')+'</p><p class="hint">교체 시 '+Object.keys(labels).map(k=>labels[k]+' '+V.sign(v[k]-old[k])).join(' · ')+'</p>'+btn(slot===2?'marketPick':'buyPetGear',cost+' XP로 구매','btn primary',slot===2?'claw/'+name:slot+'/'+rank,DQFront.purse(s)<cost)+'</article>';}).join('')+'</div>'+btn('armory','펫 장비 관리','btn soft',target);
+        return '<article class="catalog-card">'+(slot===2?K.elements[name][0]:V.rankBadge(rank))+'<div class="item-illustration">'+art(i)+'</div><h3>'+K.title(i)+'</h3><p>'+statline(v)+(slot===2?' · '+K.elements[name][3]:'')+'</p><p class="hint">교체 시 '+Object.keys(labels).map(k=>labels[k]+' '+V.sign(v[k]-old[k])).join(' · ')+'</p>'+btn(slot===2?'marketPick':'buyPetGear',cost+' 다이아로 구매','btn primary',slot===2?'claw/'+name:slot+'/'+rank,DQMarket.available(s)<cost)+'</article>';}).join('')+'</div>'+btn('armory','펫 장비 관리','btn soft',target);
   }
-  function foodShop(s){return '<h2>펫 먹이 상점</h2><div class="catalog-grid">'+DQPets.rules(s).foods.map((f,i)=>'<article class="catalog-card"><h3>'+esc(f.name)+'</h3>'+info('진화 기록','간식 1개')+info('보유',DQPets.stable(s).food[i]+'개')+btn('petBuy',f.price+' XP로 구매','btn primary',String(i),DQFront.purse(s)<f.price)+'</article>').join('')+'</div>';}
+  function foodShop(s){return '<h2>펫 먹이 상점</h2><div class="catalog-grid">'+DQPets.rules(s).foods.map((f,i)=>'<article class="catalog-card"><h3>'+esc(f.name)+'</h3>'+info('진화 기록','간식 1개')+info('보유',DQPets.stable(s).food[i]+'개')+btn('petBuy',f.price+' 다이아로 구매','btn primary',String(i),DQMarket.available(s)<f.price)+'</article>').join('')+'</div>';}
   function editor(s,id){
     const [slot,rank]=id.split('/').map(Number),m=K.model(s,slot,rank);
     return [(slot===2?'발톱 공통':K.title({slot,rank}))+' 설정','<form data-form="kitRules" data-id="'+id+'">'+Object.entries({price:'가격 (다이아)',...labels}).map(([k,n])=>numberField(k,n,m[k],0,k==='price'?99999:k==='hp'?9999:999)).join('')+
@@ -4048,15 +4346,15 @@ function kingdomCastle(build){
     if(w){const t=pr.types.find(t=>t.id===w.id),aff=DQExp.bond(s,w.id),claw=DQExp.claws[w.id];
       wild='<section class="capture-grid"><div class="capture-scene scene-'+DQExp.zones[w.zone][1]+'"><span class="capture-actor">'+sprite(s,w.id)+'<i>🍪</i></span></div><aside><strong>내 간식</strong>'+
         pr.foods.map((f,i)=>btn('catchPet',esc(f.name)+' ×'+p.food[i]+' · 친밀도 +'+DQExp.gains[i], 'btn soft',w.id+'/'+i+'/'+aff,!p.food[i])).join('')+
-        '<strong>XP 간식 상점</strong>'+pr.foods.map((f,i)=>btn('xpSnack',esc(f.name)+' · '+f.price+' XP'+(DQFront.purse(s)<f.price?' (XP 부족)':''),'btn soft',String(i),DQFront.purse(s)<f.price)).join('')+'</aside><footer>'+
+        '<strong>다이아 간식 상점</strong>'+pr.foods.map((f,i)=>btn('xpSnack',esc(f.name)+' · '+f.price+' 다이아'+(DQMarket.available(s)<f.price?' (다이아 부족)':''),'btn soft',String(i),DQMarket.available(s)<f.price)).join('')+'</aside><footer>'+
         info(esc(t.name),DQData.petRanks[t.rank])+info('공격 / 방어 / 야생 체력',[t.atk,t.def,30+t.rank*20+t.def].join(' / '))+info('특수 능력',DQExp.roles[w.id])+info('친밀도',aff+'%')+info('포획 성공 확률',DQExp.odds(s,w.id)+'%')+btn('tryCapture','길들이기 시도','btn gold full',w.id,e.attempts?.[w.id]===aff)+'</footer></section>';}
-    return ['펫 잡기 모험',info('방울 골드',fmt(s.frontier?.kingdom?.citadel?.gold||0)+' G')+info('길들이기 방울',e.charms+'개')+btn('buyCharm','방울 구매 · 10 G','btn soft','',(s.frontier?.kingdom?.citadel?.gold||0)<10)+
+    return ['펫 잡기 모험',info('골드',fmt(s.gold||0)+' G')+info('길들이기 방울',e.charms+'개')+btn('buyCharm','방울 구매 · 10 G','btn soft','',(s.gold||0)<10)+
       '<p class="hint">지역을 탐험해 야생 펫을 만나세요. 과자를 주어 친밀도 100%를 채우면 동료가 돼요. 다른 지역에 다녀와도 친밀도는 유지돼요.</p>'+wild+list+btn('petHub','내 펫 도감','btn primary full')];
   }
   function hub(s){
     const r=P.rules(s),p=P.stable(s);
     return ['펫 보관함',btn('expedition','펫 잡기 모험','btn primary full')+btn('armory','펫 장비 관리','btn soft full')+info('사용 가능 골드',fmt((s.gold||0)))+
-      '<h3>먹이 상점 · 보관함</h3><div class="food-rack">'+r.foods.map((f,i)=>'<div><strong>'+esc(f.name)+'</strong><small>보유 '+p.food[i]+'개</small>'+btn('petBuy',f.price+' XP로 구매','btn soft',String(i),DQFront.purse(s)<f.price)+'</div>').join('')+'</div>'+
+      '<h3>먹이 상점 · 보관함</h3><div class="food-rack">'+r.foods.map((f,i)=>'<div><strong>'+esc(f.name)+'</strong><small>보유 '+p.food[i]+'개</small>'+btn('petBuy',f.price+' 다이아로 구매','btn soft',String(i),DQMarket.available(s)<f.price)+'</div>').join('')+'</div>'+
       '<h3>펫 수집 도감 · '+Object.values(p.book).filter(v=>v.bond===100).length+' / '+r.types.length+'</h3>'+
       r.types.map(t=>{const v=p.book[t.id];return '<div class="pet-row">'+sprite(s,t.id)+'<div><strong>'+esc(v?.name||t.name)+'</strong><small>'+DQData.petRanks[t.rank]+' · '+(v?(v.bond===100?'길들임 · '+P.forms[v.form]:'야생 · 친밀도 '+v.bond+'%'):DQExp.zones.filter((z,i)=>DQExp.pool(s,i).includes(t.id)).map(z=>z[0]).join(' · '))+'</small></div>'+(v?btn('petDetail',p.active===t.id?'동행 중':'돌보기','small-btn ready',t.id):'')+'</div>';}).join('')];
   }
@@ -4071,7 +4369,7 @@ function kingdomCastle(build){
   function admin(s){
     const r=P.rules(s);
     return '<form class="panel content-panel" data-form="petRules"><h2>펫과 먹이 설정</h2>'+r.types.map(t=>'<details><summary>'+esc(t.name)+'</summary>'+field(t.id+'Name','종류 이름',t.name,{attrs:'maxlength="30"'})+select(t.id+'rank','등급',DQData.petRanks.map((n,i)=>[String(i),n]),String(t.rank))+numberField(t.id+'atk','기본 공격',t.atk,0,999)+numberField(t.id+'def','기본 방어',t.def,0,999)+numberField(t.id+'stage','탐험 위치 (변경 시 1~4 숲, 5~8 동굴, 9~12 설원, 13~16 화산, 17~20 섬)',t.stage,1,20)+'</details>').join('')+
-      r.foods.map((f,i)=>'<details><summary>'+esc(f.name)+'</summary>'+numberField('price'+i,'가격 (사용 가능 골드)',f.price,0,99999)+'</details>').join('')+
+      r.foods.map((f,i)=>'<details><summary>'+esc(f.name)+'</summary>'+numberField('price'+i,'가격 (다이아)',f.price,0,99999)+'</details>').join('')+
       r.evol.slice(1).map((n,i)=>numberField('evol'+(i+1),P.forms[i+1]+' 진화 간식 수',n,2,50)).join('')+'<button class="btn primary">펫 설정 저장</button></form>';
   }
   globalThis.DQPetView={sprite,hub,detail,admin,expedition};
@@ -4143,7 +4441,7 @@ function kingdomCastle(build){
       panel('재화 획득·사용 내역','history',tabBar([['all','전체'],['dia','다이아'],['xp','골드']],'ledgerKind',u.ledgerKind)+ledger(s,u.ledgerKind));
   }
   function dataPage(s){
-    return panel('백업과 복원','folder',`<p class="hint">이 브라우저의 ${s.mode==='test'?'연습':'실제 플레이'} 진행 상황과 운영 설정을 JSON 파일로 보관합니다. 복원할 때 이 기기의 부모님 PIN을 유지합니다.</p><div class="button-row">${btn('backup','JSON 백업 저장','btn primary')}${DQStore.previousBackup()?btn('priorBackup','확장 전 기록 저장','btn soft'):''}${btn('restorePick','백업 파일 복원','btn soft')}</div>`)+
+    return panel('백업과 복원','folder',`<p class="hint">이 브라우저의 ${s.mode==='test'?'연습':'실제 플레이'} 진행 상황과 운영 설정을 JSON 파일로 보관합니다. 복원할 때 이 기기의 부모님 PIN을 유지합니다.</p><div class="button-row">${btn('backup','JSON 백업 저장','btn primary')}${btn('kingdomBackup','왕국 개편 전 기록 저장','btn soft')}${DQStore.previousBackup()?btn('priorBackup','확장 전 기록 저장','btn soft'):''}${btn('restorePick','백업 파일 복원','btn soft')}</div>`)+
       panel('부모님 PIN','lock',btn('changePin','PIN 변경','btn soft'))+
       panel('게임 초기화','history',`<p class="hint">현재 모드의 캐릭터, 재화, 승인 기록과 운영 설정을 처음 상태로 되돌립니다.</p>${btn('resetPrompt','게임 초기화','btn danger')}`);
   }
@@ -4251,10 +4549,10 @@ function kingdomCastle(build){
    const doIt=(key,label,locked=false)=>btn('frontAction',label,'btn soft',key,locked);
    let body='<nav class="front-nav">'+[['map','세계 지도'],['kingdom','내 성'],['arcade','미니게임'],['events','이벤트'],['visit','별장 꾸미기'],['shop','세계 상점'],['party','동료']].map(([p,l])=>go(p,l)).join('')+'</nav>';
    if(['kingdom','kheroes','kshop','khomework','kbarracks','army'].includes(page)){
- const k=DQKingdom.prepare(f.kingdom||DQKingdom.fresh(Date.now()));body='<p class="crown-wallet">XP '+k.study+'　방울 골드 '+DQCitadel.read(k).gold+'　성 Lv.'+k.build[0]+'　군대 전투력 '+DQKingdom.totalPower(k)+'</p>';
- if(['kingdom','kheroes','kbarracks'].includes(page))body+=kingdomPanel(f,doIt,page,s);
+ const k=DQKingdom.prepare(f.kingdom||DQKingdom.fresh(Date.now()));body='<p class="crown-wallet">다이아 '+s.player.diamonds+'　XP '+k.study+'　골드 '+(s.gold||0)+'　성 Lv.'+k.build[0]+'　군대 전투력 '+DQKingdom.totalPower(k)+'</p>';
+ body+=DQRealm.progress(k);if(['kingdom','kheroes','kbarracks'].includes(page))body+=kingdomPanel(f,doIt,page,s);
  if(page==='kingdom')body+=go('khomework','숙제와 임무')+go('visit','별장 꾸미기');
- if(page==='kshop')body+='<h3>왕국 XP 상점</h3>'+doIt('kexchange','2 다이아로 60 XP 구매')+['식량 100','목재 100','자원 금속 100','서광 검','성채 갑옷'].map((n,i)=>doIt('kbuy/'+(i+1),n+' · '+[20,20,20,40,50][i]+' XP로 구매')).join('')+DQKingdom.names.map((n,i)=>k.heroes[i].owned?'':doIt('kbuyhero/'+i,n+' · '+50*i+' XP')).join('');
+ if(page==='kshop')body+=DQCourt.shop(k,doIt)+'<h3>왕국 XP 상점</h3>'+doIt('kexchange',DQRealm.rules.exchangeCost+' 다이아로 '+DQRealm.rules.exchangeXP+' XP 구매')+['서광 검','성채 갑옷'].map((n,i)=>doIt('kbuy/'+(i+4),n+' · '+[4,6][i]+' 다이아로 구매')).join('')+[DQView.btn('frontHub','영웅 영입','btn soft','kheroes/0')].join('');
  if(page==='khomework')body+='<h3>숙제 보상</h3><p>보호자가 부모님 관리의 콘텐츠 → 미션에서 숙제 이름과 보상 다이아를 등록해요. 숙제를 마치면 완료를 신청하세요. 보호자가 승인하면 다이아가 지급돼요.</p>'+btn('nav','숙제 완료 신청','btn primary','quests')+btn('guardian','보호자 등록 및 승인','btn soft');}
    if(page==='party'){body+=info('전투 팀','플레이어 1명 + 동료 '+(f.team?.length||0)+'/4명')+F.crew.map(([name,icon,cost,atk,desc],i)=>'<article>'+info(icon+' '+name,desc)+(f.roster?.includes(i)?doIt('party/'+i,f.team.includes(i)?'대기시키기':'팀에 넣기',!f.team.includes(i)&&f.team.length===4):doIt('recruit/'+i,'영입 · '+cost+' 💎'))+'</article>').join('');}
    if(page==='map'){
@@ -4265,7 +4563,7 @@ function kingdomCastle(build){
    if(page==='shop'){body+=go('housingShop','집 구매 상점');
      body+=info(world[0]+' 특산 장비',F.weapon(9+w).name)+doIt('local','구매 · '+(7+w)+' 💎',f.arms[9+w]);
      body+=F.weapons.slice(1).map(([n,i,,,desc],k)=>'<article>'+info(i+' '+n,desc)+doIt('arm/'+(k+1),k===7&&f.guard?'방패 교체 · 5 💎':'구매 · '+(k===7?5:5+k)+' 💎',k!==7&&f.arms[k+1])+'</article>').join('');
-     if(f.guard)body+=info('방패 '+f.guard+'등급','내구도 '+f.life+' · 감소율 '+(20+10*f.guard)+'%')+doIt('upgrade','방패 강화 · '+(3+f.guard)+' 💎',f.guard===5);
+     if(f.guard)body+=info('방패 '+f.guard+'등급','내구도 '+f.life+' · 감소율 '+(20+10*f.guard)+'%')+doIt('upgrade','방패 강화 · '+(3+f.guard)+' 골드',f.guard===5);
      body+=doIt('potion','🧪 여행 물약 · 체력 20 회복 · 1 💎')+slots(s);
    }
    if(page==='visit'){
@@ -4297,7 +4595,7 @@ function kingdomCastle(build){
      if(clock.type===4)body+=info('세계 탐험','오늘의 세계 전투 골드 두 배');
      else body+=clock.type<2?btn('frontEvent','이벤트 몬스터 도전','btn gold',String(w),f.events[clock.day]):doIt('festival','이벤트 미니게임 시작',f.events[clock.day]);
    }
-   if(page==='army'){body+='<h3>병력 성장 전투</h3>'+DQLegion.stages.map((st,i)=>'<section><strong>'+st[0]+'</strong>'+['일반 전투','보스 전투','적군 성 공략'].map((label,m)=>doIt('armyStart/'+i+'/'+['field','boss','siege'][m],(i>F.armyAccess(s)?'🔒 ':'')+label+' · 승리 '+(10+i*5)+' XP · '+(1+Math.floor(i/3))+'💎',i>F.armyAccess(s))).join('')+'</section>').join('');}
+   if(page==='army'){body+='<h3>병력 성장 전투</h3>'+DQLegion.stages.map((st,i)=>'<section><strong>'+st[0]+'</strong>'+['일반 전투','보스 전투','적군 성 공략'].map((label,m)=>doIt('armyStart/'+i+'/'+['field','boss','siege'][m],(i>F.armyAccess(s)?'🔒 ':'')+label+' · 승리 '+(10+i*5)+' XP · 퍼즐 조각',i>F.armyAccess(s))).join('')+'</section>').join('');}
    if(page==='arcade'){
      if(!f.run){
        const last=f.lastGame;
@@ -4362,7 +4660,7 @@ function kingdomCastle(build){
       body+=`<div class="button-row">${btn(on?'unequip':'equip',on?'장착 해제':'장착하기','btn primary',item.id)}${btn('upgradeInfo',I('hammer')+(item.plus>=5?' 최대 강화':' 강화하기'),'btn gold',item.id,item.plus>=5)}</div>
         ${btn('discardPreview','버리기','btn soft full',item.id,on)}
         ${btn('repair','정비 키트 사용 · '+fmt(s.kits)+'개 보유','btn soft full',item.id,s.kits===0||item.durability>=item.maxDurability)}`;
-    }else body+=`${info('구매 후 XP',DQFront.purse(s)<g.price?'잔액 부족':diamond(DQFront.purse(s)-g.price))}${btn('buy',(g.price+' XP')+' 장비 구매','btn primary full',g.id,DQFront.purse(s)<g.price)}`;
+    }else body+=`${info('구매 후 사용 가능 다이아',DQMarket.available(s)<g.price?'잔액 부족':diamond(DQMarket.available(s)-g.price))}${btn('buy',(g.price+' 다이아')+' 장비 구매','btn primary full',g.id,DQMarket.available(s)<g.price)}`;
     return [owned?'장비 관리':'장비 상세',body];
   }
   function upgradeInfo(s,m){
@@ -4396,7 +4694,7 @@ function kingdomCastle(build){
   }
   function battleResult(r){
     return [r.win?'전투 승리!':'전투 패배',`<div class="result-art ${r.win?'success-pop':'fail-pop'}">${A.monster(r.monster.id)}</div><p class="result-title">${esc(r.monster.name)} · ${r.round}턴</p>
-      ${DQSpecialView.log(r)}${r.win?info('모험 골드','+'+fmt(r.goldAward||0)+' G'):''}${r.encounter?'<p class="celebrate">야생 '+esc(r.encounter)+'를 만났어요!</p>'+btn('petHub','먹이 주러 가기','btn primary'):''}
+      ${DQSpecialView.log(r)}${r.win?info('골드','+'+fmt(r.goldAward||0)+' G'):''}${r.encounter?'<p class="celebrate">야생 '+esc(r.encounter)+'를 만났어요!</p>'+btn('petHub','먹이 주러 가기','btn primary'):''}
       ${r.timeout?'<p class="notice">60턴 동안 결판이 나지 않았어요. 장비를 정비하고 다시 도전하세요.</p>':''}${r.win?(r.drop?info('획득한 장비',esc(r.drop)):''):info('잃은 다이아',diamond(r.penalty))}
       ${r.unlock?`<p class="celebrate region-unlocked">${I('flag')} ${esc(r.unlock)}${r.unlock==='모든 스테이지 클리어'?'':' 해금!'}</p>`:''}
       ${r.lost.length?`<p class="notice warn">내구도 소진 · ${r.lost.map(esc).join(', ')} 소멸</p>`:''}
@@ -4404,7 +4702,7 @@ function kingdomCastle(build){
   }
   function rewardInfo(s,m){
     const v=E.byId(s.config.rewards,m.id),desc={screen:'한 장은 TV와 게임을 합산한 1시간이에요. 주말에 합산 8시간까지 쓰고 남은 시간은 보관해요.',allowance:s.config.rules.allowanceMode==='extra'?'가족 설정에 따라 기존 용돈에 추가돼요.':'가족 설정에 따라 기존 용돈을 대체해요.',family:'원하는 놀이를 골라 부모님과 시간을 정해요. 평소에도 가족과 자유롭게 놀 수 있어요.',custom:'부모님이 승인하면 내 교환권에 보관돼요.'};
-    const isTime=v.type==='screen',balance=isTime?s.player.diamonds:DQFront.purse(s),currency=isTime?'다이아':'XP';
+    const balance=s.player.diamonds,currency='다이아';
     return ['보상 교환 신청',`<div class="detail-item"><span class="tile-icon amber">${I(v.icon)}</span><div><small>${V.rewardNames[v.type]}</small><h3>${esc(v.name)}</h3></div></div><p class="hint">${v.id==='chatgpt'?'ChatGPT로 게임을 수정하는 1시간권이에요. TV·게임과 합쳐 주말 8시간까지 사용해요.':desc[v.type]}</p>
       ${info('한 장 가격',(v.cost+' '+currency))}${info('내 지갑',fmt(balance)+' '+currency)}
       <form data-form="requestReward" data-id="${esc(v.id)}" class="form-stack"><div class="quantity">${btn('qtyDown','−','btn soft')}${numberField('qty','신청 수량',1,1,v.cost?Math.min(999,Math.floor(balance/v.cost)):999)}${btn('qtyUp','+','btn soft')}${btn('qtyMax','최대','btn soft')}</div>
@@ -4440,7 +4738,7 @@ function kingdomCastle(build){
       case 'shopItem':case 'item':return itemDetail(s,m);
       case 'upgradeInfo':return upgradeInfo(s,m);
       case 'upgradeResult':return upgradeResult(m.result);
-      case 'kitInfo':return ['정비 키트',`<div class="modal-symbol">${I('hammer')}</div>${info('내구도 회복',fmt(s.config.rules.kitRepair))}${info('보유 수량',fmt(s.kits))}<p class="hint">인벤토리에서 장비 하나를 골라 사용해요. 내구도가 남아 있는 장비에 쓸 수 있어요.</p>${btn('buyKit',(s.config.rules.kitPrice+' XP')+' 키트 구매','btn primary full','',DQFront.purse(s)<s.config.rules.kitPrice)}`];
+      case 'kitInfo':return ['정비 키트',`<div class="modal-symbol">${I('hammer')}</div>${info('내구도 회복',fmt(s.config.rules.kitRepair))}${info('보유 수량',fmt(s.kits))}<p class="hint">인벤토리에서 장비 하나를 골라 사용해요. 내구도가 남아 있는 장비에 쓸 수 있어요.</p>${btn('buyKit',(s.config.rules.kitPrice+' 다이아')+' 키트 구매','btn primary full','',DQMarket.available(s)<s.config.rules.kitPrice)}`];
       case 'scout':return scout(s,m);
       case 'battle':return battle(s,m.last);
       case 'battleResult':return battleResult(m.result);
@@ -4621,7 +4919,7 @@ function kingdomCastle(build){
     V.bind(state,ui);
     app.innerHTML=loadError?`<main class="shell"><section class="panel content-panel"><h1>저장 공간을 확인해 주세요</h1><p>저장된 게임을 읽지 못했어요. 같은 모드의 JSON 백업을 복원할 수 있어요.</p>${V.btn('guardian','부모님 복원 열기','btn primary')}</section></main>`:V.main();
     modalRoot.innerHTML=DQDialogs.render(ui.modal,state);
-    modalRoot._petBook=state.companions?.book||{};if(modalRoot.querySelector('.fort-walk'))DQCitadelView.mount(modalRoot,DQFront.read(state).kingdom||DQKingdom.fresh(Date.now()));
+    updateTimers();if(modalRoot.querySelector("[data-fight],[data-line]"))DQCourt.mount(modalRoot,DQFront.read(state).kingdom);modalRoot._petBook=state.companions?.book||{};if(modalRoot.querySelector('.fort-walk'))DQCitadelView.mount(modalRoot,DQFront.read(state).kingdom||DQKingdom.fresh(Date.now()));
     const canvas=modalRoot.querySelector('.arc-canvas'),run=state.frontier?.run;
     if(canvas&&run?.n===9)DQLegion.mount(canvas,state,async(lane,tick,manual)=>{
       if(busy||!canvas.isConnected)return;busy=true;
@@ -4671,7 +4969,7 @@ function kingdomCastle(build){
   }
   const modalNames=new Set(['frontHub','dailyTitan','expedition','armory','petHub','petDetail','settings','wallet','customize','achievements','bestiary','scout','shopItem','item','upgradeInfo','kitInfo','rewardInfo',
     'editQuest','editReward','confirmDeleteQuest','confirmDeleteReward','changePin','resetPrompt']);
-  const adminOnly=new Set(['editQuest','editReward','confirmDeleteQuest','confirmDeleteReward','changePin','resetPrompt','backup','priorBackup','restorePick','restoreApply','adminTab','adminContent','ledgerKind','useTicket']);
+  const adminOnly=new Set(['editQuest','editReward','confirmDeleteQuest','confirmDeleteReward','changePin','resetPrompt','backup','kingdomBackup','priorBackup','restorePick','restoreApply','adminTab','adminContent','ledgerKind','useTicket']);
   const choices={shopKind:['character','pet','food','box'],kitSlot:['0','1','2','3','4'],questGroup:['daily','weekly','special'],shopSlot:['all',...D.slots.map(x=>x.id),'kit'],invSlot:['all',...D.slots.map(x=>x.id)],
     stage:D.stages.map(x=>x.id),rewardTab:['catalog','tickets'],adminTab:['approval','vouchers','funds','content','records','data'],
     adminContent:['missions','rewards','gear','monsters','rules','pets','boxes'],ledgerKind:['all','dia','xp']};
@@ -4737,6 +5035,10 @@ function kingdomCastle(build){
         const fort=document.querySelector('.stonehold');let image;if(id==='ctbuild'){const tile=fort.querySelector('canvas').dataset.tile;if(!tile)throw Error('먼저 성 안의 빈 부지를 누르세요.');id+='/'+tile+'/'+fort.querySelector('[data-building]').value;}if(id==='ctphoto')image=fort.querySelector('canvas').toDataURL('image/jpeg',.70);if(id.startsWith('ctmember/')||id.startsWith('ctsend/')){const group=Array.from(fort.querySelectorAll('details'))[Number(id.split('/')[1])];id+=id.startsWith('ctmember/')?'/'+group.querySelector('[data-pet]').value+'/'+group.querySelector('[data-role]').value:'/'+group.querySelector('[data-target]').value+'/'+group.querySelector('[data-lead]').value;}
         const festival=id==='festival',ev=DQFront.event(Date.now());
         const r=await change(act,{id:festival?'mini/'+({2:1,3:4,5:6}[ev.type]):id,world,image,event:festival});
+        if(/^(ctbuild|ctupgrade|ctforge|ctfacility|kbuild|kschool)/.test(id))sound('hit');
+        if(/^(kheal|ctcare|ctpause|ctheal|ctrest)/.test(id))sound('approve');
+        if(/^(ctresearch|kskill)/.test(id))sound('wave');
+        if(/^(ctdeploy|ctsend|khunt)/.test(id))sound('block');
 
         if(id==='kraid'||id.startsWith('armyStart/')){open('frontHub','arcade/'+world);return;}
         if(id.startsWith('move/')){open('frontHub','house/'+world+'/'+path[2]+'/move');return;}
@@ -4769,6 +5071,7 @@ function kingdomCastle(build){
       }
       case 'useTicket':await change(act,{id});render();message('교환권 1장의 사용을 기록했어요.');return;
       case 'deleteQuest':case 'deleteReward':await change(act,{id});close();message('목록에서 삭제했어요.');return;
+      case 'kingdomBackup':{const copy=await S.kingdomBackup();if(copy)download('before-kingdom27.json',copy);else message('이 기기에 개편 전 저장 기록이 없어요.');return;}
       case 'priorBackup':download('diamond-quest-before-expansion.json',S.previousBackup());return;
       case 'backup':download('diamond-quest-'+S.mode+'-'+E.dateKey()+'.json',S.encode(S.read()));message('백업 파일을 준비했어요.');return;
       case 'restorePick':document.querySelector('#restore-file').click();return;
@@ -4890,6 +5193,17 @@ function kingdomCastle(build){
     const run=state.frontier?.run;if(busy||!run||!DQFront.challenge(run,Date.now()).late)return;
     busy=true;try{await change('frontAction',{id:'timeout/'+run.start});render();}catch{state=S.read();render();}finally{busy=false;}
   },100);
+  function updateTimers(){
+    const now=Date.now();
+    for(const el of document.querySelectorAll('.realm-job')){
+      const end=Number(el.dataset.due),start=Number(el.dataset.start),left=Math.max(0,Math.ceil((end-now)/1000));
+      const rate=Math.max(0,Math.min(100,Math.floor((now-start)*100/(end-start))));
+      el.querySelector('span').textContent=Math.floor(left/60)+'분 '+left%60+'초 · '+rate+'%';
+      el.querySelector('progress').value=rate;
+      if(!left&&!busy){DQRealm.settle(state.frontier?.kingdom,now);render();return;}
+    }
+  }
+  setInterval(updateTimers,1000);
   let shownDay=E.dateKey();setInterval(()=>{const today=E.dateKey();if(today!==shownDay){shownDay=today;if(['dailyTitan','battle','frontHub'].includes(ui.modal?.type)&&!busy)render();}},1000);
   setInterval(()=>{if(admin&&Date.now()-lastActivity>15*60*1000){admin=false;ui.modal=null;nav('home');message('부모님 관리를 잠갔어요.');}},30000);
   window.addEventListener('pageshow',e=>{if(e.persisted){admin=false;ui.tab='home';ui.modal=null;state=S.read();render();}});
