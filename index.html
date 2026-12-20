@@ -668,8 +668,7 @@ button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{
     ['math','수학 문제 풀기',1,10,'math','daily'],
     ['news','한 장 신문',1,10,'news','daily'],
     ['read','책 20분 읽기',2,30,'library','daily'],
-    ['room','방 정리하기',3,20,'sparkle','daily'],
-    ['bag','가방 정리하기',0,20,'bag','daily'],
+    ['bag','가방 정리하기',1,20,'bag','daily'],
     ['laundry','빨래하기',2,10,'drop','weekly']
   ].map(([id,name,diamonds,xp,icon,group])=>({id,name,diamonds,xp,icon,group}));
   const rewards = [
@@ -1959,7 +1958,7 @@ function kingdomCastle(build){
   const uid=(s,prefix)=>prefix+'-'+(++s.sequence).toString(36);
   function create(mode='live',now=Date.now()){
     const config=copy(D.config);
-    const s={version:1,familyQuests:1,campaign:2,realms:1,legacyAccess:[],huntXp:{day:dateKey(now),paid:0},mode,revision:0,sequence:0,createdAt:now,config,
+    const s={version:1,familyQuests:2,campaign:2,realms:1,legacyAccess:[],huntXp:{day:dateKey(now),paid:0},mode,revision:0,sequence:0,createdAt:now,config,
       player:{name:'은찬',look:'chestnut',cape:'blue',wings:'none',pet:'none',title:'rookie',diamonds:0,totalXp:0,freeXp:0},
       inventory:[],equipped:Object.fromEntries(D.slots.map(x=>[x.id,null])),kits:0,
       questLog:[],orders:[],tickets:[],uses:[],ledger:[],kills:{},
@@ -2530,6 +2529,15 @@ function kingdomCastle(build){
         s.config.rewards.unshift(pass);
       }
       s.familyQuests=1;
+    }
+    if(s.familyQuests<2){
+      s.config.missions=s.config.missions.filter(q=>q.id!=='room'||q.group!=='daily'||q.name!=='방 정리하기');
+      const bag=s.config.missions.find(q=>q.id==='bag'&&q.group==='daily'&&q.name==='가방 정리하기');
+      if(bag){
+        bag.diamonds=1;
+        for(const row of s.questLog)if(row.questId==='bag'&&row.status==='pending'&&row.diamonds===0)row.diamonds=1;
+      }
+      s.familyQuests=2;
     }
     const oldCleaning='방 청소기 돌리기 (필수)';
     const cleaning=s.config.missions.find(q=>q.id==='vacuum');
